@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MineANDcraft — a Minecraft addon maker</title>
+<style>
+  :root { --bg:#1d1f24; --panel:#2a2d34; --line:#3d414c; --text:#f2f2f2; --dim:#b9bdc7; --accent:#f5a83d; --green:#59c135; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; gap:14px; align-items:center; padding:16px; border-bottom:3px solid var(--line); background:#17181c; }
+  header img { width:64px; height:64px; border-radius:10px; image-rendering:pixelated; background:#f5a83d; }
+  h1 { margin:0; font-size:28px; letter-spacing:.5px; }
+  h1 .and { color:var(--accent); }
+  .byline { color:var(--dim); font-size:14px; margin-top:2px; }
+  main { max-width:860px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  section { background:var(--panel); border:2px solid var(--line); border-radius:12px; padding:14px; }
+  h2 { margin:0 0 10px; font-size:18px; }
+  label { display:block; font-size:14px; color:var(--dim); margin:10px 0 4px; }
+  input[type=text], select, input[type=number] { width:100%; padding:10px; border-radius:8px; border:2px solid var(--line); background:#17181c; color:var(--text); font-size:16px; }
+  input[type=range] { width:100%; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .val { color:var(--accent); font-weight:bold; }
+  .kinds { display:flex; gap:8px; flex-wrap:wrap; }
+  .kinds button, .toolrow button { padding:10px 14px; border-radius:8px; border:2px solid var(--line); background:#17181c; color:var(--text); font-size:15px; cursor:pointer; }
+  .kinds button.on { border-color:var(--accent); background:#3a2f1c; }
+  .toolrow { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  #grid { display:grid; grid-template-columns:repeat(16, 1fr); gap:1px; background:var(--line); border:2px solid var(--line); border-radius:6px; max-width:400px; aspect-ratio:1; touch-action:none; }
+  #grid div { background:#fff; aspect-ratio:1; }
+  .palette { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .palette button { width:34px; height:34px; border-radius:8px; border:2px solid var(--line); cursor:pointer; }
+  .palette button.on { border-color:#fff; }
+  #preview { image-rendering:pixelated; width:128px; height:128px; border:2px solid var(--line); border-radius:8px; background:#17181c; }
+  #download { width:100%; padding:16px; font-size:19px; font-weight:bold; border:none; border-radius:10px; background:var(--green); color:#10240a; cursor:pointer; }
+  #download:active { transform:scale(.99); }
+  footer { max-width:860px; margin:0 auto; padding:6px 16px 28px; color:var(--dim); font-size:13px; line-height:1.5; }
+  .note { font-size:13px; color:var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon.png" alt="MineANDcraft icon" onerror="this.style.display='none'">
+  <div>
+    <h1>Mine<span class="and">AND</span>craft</h1>
+    <div class="byline">A Minecraft addon maker. Ideas &amp; icon by <b>pixel mob</b> · Code by <b>Wren</b></div>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>1 · What are you making?</h2>
+    <div class="kinds" id="kinds">
+      <button data-kind="weapon" class="on">⚔️ Weapon</button>
+      <button data-kind="item">🧱 Item</button>
+      <button data-kind="food">🍎 Food</button>
+    </div>
+    <label>Name of your creation</label>
+    <input type="text" id="name" placeholder="e.g. Banana Sword" maxlength="40">
+    <div class="row">
+      <div id="dmgWrap">
+        <label>Damage: <span class="val" id="dmgVal">6</span> hearts-ish per hit</label>
+        <input type="range" id="damage" min="1" max="100" value="6">
+      </div>
+      <div id="durWrap">
+        <label>Durability: <span class="val" id="durVal">250</span> uses</label>
+        <input type="range" id="durability" min="1" max="2000" step="1" value="250">
+      </div>
+    </div>
+    <div class="row" id="foodRow" style="display:none">
+      <div>
+        <label>Food points: <span class="val" id="nutVal">6</span></label>
+        <input type="range" id="nutrition" min="1" max="20" value="6">
+      </div>
+      <div>
+        <label>Stack size: <span class="val" id="stkVal">64</span></label>
+        <input type="range" id="stack" min="1" max="64" value="64">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Repair it with</label>
+        <select id="repair">
+          <option value="">Nothing (can't repair)</option>
+          <option value="minecraft:stick">Sticks</option>
+          <option value="minecraft:oak_planks">Oak planks</option>
+          <option value="minecraft:cobblestone">Cobblestone</option>
+          <option value="minecraft:iron_ingot">Iron ingots</option>
+          <option value="minecraft:gold_ingot">Gold ingots</option>
+          <option value="minecraft:diamond">Diamonds</option>
+          <option value="minecraft:netherite_ingot">Netherite ingots</option>
+        </select>
+      </div>
+      <div>
+        <label>Shiny enchanted shine (glint)?</label>
+        <select id="glint">
+          <option value="no">No shine</option>
+          <option value="yes">Yes, shine</option>
+        </select>
+      </div>
+    </div>
+    <p class="note">In the game it will be called <b>mineandcraft:<span id="slugOut">your_item</span></b> — get it with a give command or find it in the Creative menu.</p>
+  </section>
+
+  <section>
+    <h2>2 · Draw its icon (16 × 16)</h2>
+    <div id="grid"></div>
+    <div class="palette" id="palette"></div>
+    <div class="toolrow">
+      <input type="color" id="custom" value="#59c135" title="Custom color">
+      <button id="eraser">Eraser</button>
+      <button id="fill">Fill all</button>
+      <button id="clear">Clear</button>
+      <label style="margin:0">Photo → icon <input type="file" id="photo" accept="image/*" style="width:auto"></label>
+    </div>
+    <p class="note">Tap or drag to paint. Empty squares stay see-through, like a real item icon.</p>
+    <label>Preview (big)</label>
+    <canvas id="preview" width="16" height="16"></canvas>
+  </section>
+
+  <section>
+    <h2>3 · Get your addon</h2>
+    <button id="download">⬇ Download my .mcaddon</button>
+    <p class="note">Open the downloaded file with Minecraft to import it. Then turn it on in your world's Behavior Packs <i>and</i> Resource Packs. Heads-up: like all homemade addons, using it turns achievements off for that world.</p>
+  </section>
+</main>
+<footer>
+  Made by a fan, for fans of Minecraft. Thank you to the Minecraft developers at Mojang for making the game this tool builds for.<br>
+  This is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.<br>
+  MineANDcraft is free and open source (MIT) — part of the Free-Random-Software project by pixel mob &amp; Wren.
+</footer>
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+function slugify(s){ return s.toLowerCase().trim().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"") || "my_item"; }
+function uuid(){ return crypto.randomUUID(); }
+const enc = new TextEncoder();
+
+/* ---------- zip writer (STORE method, no compression needed for packs) ---------- */
+let crcTable = null;
+function crc32(bytes){
+  if(!crcTable){ crcTable = []; for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c = c&1 ? 0xEDB88320 ^ (c>>>1) : c>>>1; crcTable[n]=c>>>0; } }
+  let crc = 0xFFFFFFFF;
+  for(let i=0;i<bytes.length;i++) crc = crcTable[(crc ^ bytes[i]) & 0xFF] ^ (crc>>>8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function makeZip(files){ /* files: [{name, data:Uint8Array}] */
+  const chunks = [], central = [];
+  let offset = 0;
+  const dosDate = ((2026-1980)<<9) | (12<<5) | 2, dosTime = 0;
+  for(const f of files){
+    const name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint16(8, 0, true); lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true);
+    lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    chunks.push(new Uint8Array(lh.buffer), name, f.data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(10, 0, true); ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true);
+    ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+    central.push(new Uint8Array(ch.buffer), name);
+    offset += 30 + name.length + size;
+  }
+  let cdSize = 0; for(const c of central) cdSize += c.length;
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  const all = [...chunks, ...central, new Uint8Array(end.buffer)];
+  let total = 0; for(const a of all) total += a.length;
+  const out = new Uint8Array(total); let p = 0;
+  for(const a of all){ out.set(a, p); p += a.length; }
+  return out;
+}
+
+/* ---------- state ---------- */
+let kind = "weapon";
+const pixels = new Array(16*16).fill(null); /* null = transparent, else #rrggbb */
+let color = "#000000", erasing = false;
+
+/* ---------- kind picker ---------- */
+$("kinds").addEventListener("click", e => {
+  if(e.target.tagName !== "BUTTON") return;
+  kind = e.target.dataset.kind;
+  for(const b of $("kinds").children) b.classList.toggle("on", b === e.target);
+  $("dmgWrap").style.display = kind === "weapon" ? "" : "none";
+  $("durWrap").style.display = kind === "food" ? "none" : "";
+  $("foodRow").style.display = kind === "food" ? "" : "none";
+});
+
+/* ---------- sliders ---------- */
+function bindRange(id, out){ $(id).addEventListener("input", () => $(out).textContent = $(id).value); }
+bindRange("damage","dmgVal"); bindRange("durability","durVal"); bindRange("nutrition","nutVal"); bindRange("stack","stkVal");
+$("name").addEventListener("input", () => $("slugOut").textContent = slugify($("name").value));
+
+/* ---------- icon editor ---------- */
+const grid = $("grid"), cells = [];
+for(let i=0;i<256;i++){
+  const d = document.createElement("div");
+  d.addEventListener("pointerdown", ev => { ev.preventDefault(); paint(i); });
+  d.addEventListener("pointerenter", ev => { if(ev.buttons) paint(i); });
+  grid.appendChild(d); cells.push(d);
+}
+const paletteColors = ["#000000","#ffffff","#8b5a2b","#59c135","#2e5bff","#ff1a1a","#ffd93b","#f5a83d","#ff7ac8","#7a3dff","#4ff2dc","#9e9e9e"];
+const pal = $("palette");
+for(const c of paletteColors){
+  const b = document.createElement("button");
+  b.style.background = c; if(c === color) b.classList.add("on");
+  b.addEventListener("click", () => { color = c; erasing = false; for(const x of pal.children) x.classList.remove("on"); b.classList.add("on"); });
+  pal.appendChild(b);
+}
+$("custom").addEventListener("input", () => { color = $("custom").value; erasing = false; });
+$("eraser").addEventListener("click", () => erasing = true);
+$("fill").addEventListener("click", () => { for(let i=0;i<256;i++) pixels[i] = erasing ? null : color; draw(); });
+$("clear").addEventListener("click", () => { for(let i=0;i<256;i++) pixels[i] = null; draw(); });
+function paint(i){ pixels[i] = erasing ? null : color; draw(); }
+function draw(){
+  for(let i=0;i<256;i++) cells[i].style.background = pixels[i] || "transparent";
+  cells.forEach((c,i)=>{ if(!pixels[i]) c.style.background = (Math.floor(i/16)+i)%2 ? "#e8e8e8" : "#ffffff"; });
+  const ctx = $("preview").getContext("2d");
+  ctx.clearRect(0,0,16,16);
+  for(let i=0;i<256;i++){ if(pixels[i]){ ctx.fillStyle = pixels[i]; ctx.fillRect(i%16, Math.floor(i/16), 1, 1); } }
+}
+$("photo").addEventListener("change", () => {
+  const f = $("photo").files[0]; if(!f) return;
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas"); c.width = c.height = 16;
+    const x = c.getContext("2d"); x.drawImage(img, 0, 0, 16, 16);
+    const d = x.getImageData(0,0,16,16).data;
+    for(let i=0;i<256;i++){
+      const r=d[i*4], g=d[i*4+1], b=d[i*4+2], a=d[i*4+3];
+      pixels[i] = a < 128 ? null : "#" + [r,g,b].map(v=>v.toString(16).padStart(2,"0")).join("");
+    }
+    URL.revokeObjectURL(img.src); draw();
+  };
+  img.src = URL.createObjectURL(f);
+});
+draw();
+
+/* ---------- pack building (verified Bedrock 1.26.60 format) ---------- */
+function iconPNG(){
+  return new Promise(res => {
+    const c = document.createElement("canvas"); c.width = c.height = 16;
+    const x = c.getContext("2d");
+    for(let i=0;i<256;i++){ if(pixels[i]){ x.fillStyle = pixels[i]; x.fillRect(i%16, Math.floor(i/16), 1, 1); } }
+    c.toBlob(async b => res(new Uint8Array(await b.arrayBuffer())), "image/png");
+  });
+}
+function manifest(bpUuid, modUuid, depUuid, isBP){
+  return enc.encode(JSON.stringify({
+    format_version: 2,
+    header: { name: "MineANDcraft pack", description: "Made with MineANDcraft by pixel mob & Wren", uuid: bpUuid, version: [1,0,0], min_engine_version: [1,26,60] },
+    modules: [{ type: isBP ? "data" : "resources", uuid: modUuid, version: [1,0,0] }],
+    dependencies: [{ uuid: depUuid, version: [1,0,0] }]
+  }, null, 2));
+}
+function itemJSON(slug, name){
+  const comp = {
+    "minecraft:icon": { textures: { default: slug } },
+    "minecraft:display_name": { value: name },
+    "minecraft:max_stack_size": kind === "food" ? parseInt($("stack").value) : (kind === "weapon" ? 1 : 64)
+  };
+  if(kind === "weapon"){
+    comp["minecraft:damage"] = { value: Math.max(0, parseInt($("damage").value) - 1) };
+    comp["minecraft:enchantable"] = { slot: "sword", value: 10 };
+  }
+  if(kind !== "food" && parseInt($("durability").value) > 0)
+    comp["minecraft:durability"] = { max_durability: parseInt($("durability").value) };
+  if($("repair").value)
+    comp["minecraft:repairable"] = { repair_items: [{ items: [$("repair").value], repair_amount: "context.other->query.remaining_durability + 0.05 * context.other->query.max_durability" }] };
+  if($("glint").value === "yes") comp["minecraft:glint"] = { value: true };
+  if(kind === "food")
+    comp["minecraft:food"] = { nutrition: parseInt($("nutrition").value), saturation_modifier: 0.6, can_always_eat: false };
+  return enc.encode(JSON.stringify({
+    format_version: "1.26.60",
+    "minecraft:item": {
+      description: { identifier: "mineandcraft:" + slug, menu_category: { category: kind === "weapon" ? "equipment" : "items" } },
+      components: comp
+    }
+  }, null, 2));
+}
+$("download").addEventListener("click", async () => {
+  const name = $("name").value.trim() || "My Item";
+  const slug = slugify(name);
+  const bpH = uuid(), bpM = uuid(), rpH = uuid(), rpM = uuid();
+  const png = await iconPNG();
+  const bp = makeZip([
+    { name: "manifest.json", data: manifest(bpH, bpM, rpH, true) },
+    { name: "items/" + slug + ".json", data: itemJSON(slug, name) },
+    { name: "pack_icon.png", data: png }
+  ]);
+  const rp = makeZip([
+    { name: "manifest.json", data: manifest(rpH, rpM, bpH, false) },
+    { name: "textures/item_texture.json", data: enc.encode(JSON.stringify({ resource_pack_name: "vanilla", texture_name: "atlas.items", texture_data: { [slug]: { textures: "textures/items/" + slug } } }, null, 2)) },
+    { name: "textures/items/" + slug + ".png", data: png },
+    { name: "texts/en_US.lang", data: enc.encode("item.mineandcraft:" + slug + ".name=" + name + "\n") },
+    { name: "pack_icon.png", data: png }
+  ]);
+  const addon = makeZip([
+    { name: slug + "_bp.mcpack", data: bp },
+    { name: slug + "_rp.mcpack", data: rp }
+  ]);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([addon], { type: "application/octet-stream" }));
+  a.download = name.replace(/[^\w\- ]+/g,"") + ".mcaddon";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+</script>
+</body>
+</html>
