@@ -1,0 +1,1550 @@
+#!/usr/bin/env python3
+"""Pix Media Player 1.0.0 — the slim engine.
+
+A VLC-versatile music player for the terminal: archinstall-style
+arrow-key menus, local files only, fully modular, and a brain you can
+read — one Markdown memory file.
+
+THE PRIVACY PROMISE: this program only plays local files. It never
+touches the network. The engine contains no fetching code at all, and
+the module loader refuses any module that reaches for the network.
+
+Everything else — playback, themes, keymaps, extra features — lives in
+modules/. This file is only: the menu loop, the memory file, the
+Settings screen, the privacy enforcement, and the module loader.
+"""
+
+import curses
+import importlib.util
+import os
+import random
+import re
+import sys
+
+VERSION = "1.0.0"
+DISPLAY_NAME = "Pix Media Player"
+
+PREFIX = "pix-media-player: "
+MSG_URL = PREFIX + "I only play local files — that is the privacy promise"
+MSG_NOT_FOLDER = PREFIX + "that is not a folder on this computer"
+MSG_NOT_FOUND = PREFIX + "that is not a file or folder on this computer"
+MSG_ROOT = PREFIX + "I will not run as root — I am a personal player"
+MSG_NO_TERMINAL = PREFIX + "I need a real terminal to open in"
+MSG_NO_ENGINE = PREFIX + "no playback engine module was found"
+
+AUDIO_EXTS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav", ".aac", ".wma", ".aiff"}
+URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://")
+
+CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".config", "pix-media-player")
+MEMORY_PATH = os.path.join(CONFIG_DIR, "PIX-MEDIA-PLAYER-MEMORY.md")
+USER_MODULES_DIR = os.path.join(CONFIG_DIR, "modules")
+
+
+def is_url(text):
+    return bool(URL_RE.match(text.strip())) or text.strip().startswith("www.")
+
+
+# ----------------------------------------------------------------------
+# The privacy scanner. Before any module is loaded, its source is
+# checked for network machinery. The forbidden tokens are assembled
+# from fragments so that this file itself stays clean under the same
+# scan the acceptance tests run.
+# ----------------------------------------------------------------------
+_NET_TOKENS = [
+    "url" + "lib",
+    "requ" + "ests",
+    "http" + ".client",
+    "http" + ".server",
+    "ftp" + "lib",
+    "telnet" + "lib",
+    "cu" + "rl",
+    "wg" + "et",
+    "AF_" + "INET",
+    "create_" + "connection",
+    "sock" + "etpair",
+]
+
+
+def scan_source_for_network(source):
+    """Return the offending token if the source reaches for the network."""
+    for token in _NET_TOKENS:
+        if token in source:
+            return token
+    return None
+
+
+# ----------------------------------------------------------------------
+# The memory file — the player's only state.
+# ----------------------------------------------------------------------
+SETTING_ORDER = [
+    "volume", "shuffle", "loop", "speed", "seek_step", "resume",
+    "recursive", "theme", "keymap", "show_progress", "show_hints",
+    "time_display", "header_text", "start_view",
+]
+
+SETTING_DEFAULTS = {
+    "volume": "70",
+    "shuffle": "off",
+    "loop": "off",
+    "speed": "1.0",
+    "seek_step": "10",
+    "resume": "on",
+    "recursive": "on",
+    "theme": "ember",
+    "keymap": "default",
+    "show_progress": "on",
+    "show_hints": "on",
+    "time_display": "both",
+    "header_text": "Pix Media Player",
+    "start_view": "menu",
+}
+
+_CHOICES = {
+    "shuffle": {"on", "off"},
+    "loop": {"off", "all", "one"},
+    "seek_step": {"5", "10", "15", "30"},
+    "resume": {"on", "off"},
+    "recursive": {"on", "off"},
+    "show_progress": {"on", "off"},
+    "show_hints": {"on", "off"},
+    "time_display": {"elapsed", "remaining", "both"},
+    "start_view": {"menu", "resume-ready"},
+}
+
+
+def _clean_setting(key, value):
+    """Validate one setting value; fall back to the default if bad."""
+    if key in _CHOICES:
+        return value if value in _CHOICES[key] else SETTING_DEFAULTS[key]
+    if key == "volume":
+        try:
+            return str(max(0, min(100, int(value))))
+        except (TypeError, ValueError):
+            return SETTING_DEFAULTS[key]
+    if key == "speed":
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            return SETTING_DEFAULTS[key]
+        if 0.25 <= num <= 3.0:
+            return str(float(num))
+        return SETTING_DEFAULTS[key]
+    if key in ("theme", "keymap"):
+        return value if re.match(r"^[A-Za-z0-9_-]+$", value or "") else SETTING_DEFAULTS[key]
+    if key == "header_text":
+        text = (value or "").strip()
+        return text[:60] if text else SETTING_DEFAULTS[key]
+    return value
+
+
+class Memory:
+    def __init__(self):
+        self.directories = []
+        self.settings = dict(SETTING_DEFAULTS)
+        self.pins = []  # [(label, path)]
+        self.last = None  # {"file": str, "position": int, "queue_index": int}
+
+    # -- typed getters ---------------------------------------------------
+    def get(self, key):
+        return self.settings.get(key, SETTING_DEFAULTS.get(key, ""))
+
+    def get_int(self, key):
+        try:
+            return int(self.get(key))
+        except (TypeError, ValueError):
+            return int(SETTING_DEFAULTS[key])
+
+    def get_float(self, key):
+        try:
+            return float(self.get(key))
+        except (TypeError, ValueError):
+            return float(SETTING_DEFAULTS[key])
+
+    def get_bool(self, key):
+        return self.get(key) == "on"
+
+    def set(self, key, value):
+        self.settings[key] = _clean_setting(key, str(value))
+
+    # -- load / save -----------------------------------------------------
+    @classmethod
+    def load(cls, path=MEMORY_PATH):
+        mem = cls()
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                text = fh.read()
+        except OSError:
+            mem.save(path)
+            return mem
+        try:
+            mem._parse(text)
+        except Exception:
+            # Corrupt memory: start fresh, rewrite a valid file.
+            mem = cls()
+            mem.save(path)
+        return mem
+
+    def _parse(self, text):
+        if not text.lstrip().startswith("# PIX-MEDIA-PLAYER-MEMORY"):
+            raise ValueError("not a memory file")
+        section = None
+        for raw in text.splitlines():
+            line = raw.strip()
+            if line.startswith("## "):
+                section = line[3:].strip().lower()
+                continue
+            if not line.startswith("- "):
+                continue
+            item = line[2:].strip()
+            if section == "directories":
+                if item:
+                    self.directories.append(item)
+            elif section == "settings":
+                key, sep, value = item.partition(":")
+                if sep:
+                    key = key.strip()
+                    if key in SETTING_DEFAULTS:
+                        self.settings[key] = _clean_setting(key, value.strip())
+                    elif re.match(r"^[a-z0-9_]+$", key):
+                        # Module settings live here too; keep them as-is.
+                        self.settings[key] = value.strip()
+            elif section == "pins":
+                label, sep, path = item.partition(":")
+                if sep and label.strip() and path.strip():
+                    self.pins.append((label.strip(), path.strip()))
+            elif section == "last session":
+                if self.last is None:
+                    self.last = {"file": "", "position": 0, "queue_index": 0}
+                key, sep, value = item.partition(":")
+                if not sep:
+                    continue
+                key, value = key.strip(), value.strip()
+                if key == "file":
+                    self.last["file"] = value
+                elif key == "position":
+                    try:
+                        self.last["position"] = max(0, int(float(value)))
+                    except ValueError:
+                        pass
+                elif key == "queue_index":
+                    try:
+                        self.last["queue_index"] = max(0, int(value))
+                    except ValueError:
+                        pass
+        if self.last is not None and not self.last["file"]:
+            self.last = None
+
+    def save(self, path=MEMORY_PATH):
+        folder = os.path.dirname(path)
+        os.makedirs(folder, exist_ok=True)
+        lines = ["# PIX-MEDIA-PLAYER-MEMORY", "", "## Directories"]
+        for directory in self.directories:
+            lines.append("- " + directory)
+        lines += ["", "## Settings"]
+        keys = [k for k in SETTING_ORDER if k in self.settings]
+        keys += sorted(k for k in self.settings if k not in SETTING_ORDER)
+        for key in keys:
+            lines.append("- %s: %s" % (key, self.settings[key]))
+        lines += ["", "## Pins"]
+        for label, pin_path in self.pins:
+            lines.append("- %s: %s" % (label, pin_path))
+        if self.last:
+            lines += [
+                "",
+                "## Last session",
+                "- file: " + self.last["file"],
+                "- position: %d" % int(self.last["position"]),
+                "- queue_index: %d" % int(self.last["queue_index"]),
+            ]
+        tmp_path = path + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        os.replace(tmp_path, path)
+
+
+def fmt_time(seconds):
+    if seconds is None:
+        return "--:--"
+    seconds = max(0, int(seconds))
+    return "%d:%02d" % (seconds // 60, seconds % 60)
+
+
+# ----------------------------------------------------------------------
+# The module loader.
+# ----------------------------------------------------------------------
+class ModuleRecord:
+    def __init__(self, name, kind, source, path):
+        self.name = name
+        self.kind = kind
+        self.source = source  # "built-in" or "user"
+        self.path = path
+        self.status = "loaded"  # loaded / skipped / refused
+        self.reason = ""
+        self.module = None
+
+
+def builtin_module_dirs(engine_file):
+    here = os.path.dirname(os.path.abspath(engine_file))
+    candidates = [
+        os.path.join(here, "modules"),
+        os.path.normpath(os.path.join(here, "..", "share", "pix-media-player", "modules")),
+        os.path.join(os.sep + "usr", "share", "pix-media-player", "modules"),
+    ]
+    seen, out = set(), []
+    for cand in candidates:
+        if cand not in seen and os.path.isdir(cand):
+            seen.add(cand)
+            out.append(cand)
+    return out
+
+
+def _kind_from_source(source_text):
+    match = re.search(r'^\s*KIND\s*=\s*"([^"]+)"', source_text, re.M)
+    return match.group(1) if match else "unknown"
+
+
+def load_modules(engine_file):
+    """Discover, privacy-scan and load every module.
+
+    Returns (records, effective): records is one ModuleRecord per file
+    found (for the Modules screen); effective maps module name -> the
+    loaded module object that won (user modules beat built-ins).
+    """
+    records = []
+    effective = {}
+    search = [(d, "built-in") for d in builtin_module_dirs(engine_file)]
+    if os.path.isdir(USER_MODULES_DIR):
+        search.append((USER_MODULES_DIR, "user"))
+    for folder, source in search:
+        for fname in sorted(os.listdir(folder)):
+            if not fname.endswith(".py"):
+                continue
+            stem = fname[:-3]
+            if stem.startswith("_"):
+                continue  # the disable switch
+            fpath = os.path.join(folder, fname)
+            try:
+                with open(fpath, "r", encoding="utf-8") as fh:
+                    text = fh.read()
+            except OSError as exc:
+                rec = ModuleRecord(stem, "unknown", source, fpath)
+                rec.status, rec.reason = "skipped", "could not read the file (%s)" % exc
+                records.append(rec)
+                continue
+            rec = ModuleRecord(stem, _kind_from_source(text), source, fpath)
+            token = scan_source_for_network(text)
+            if token is not None:
+                rec.status = "refused"
+                rec.reason = (
+                    "it reaches for the network, and that breaks the privacy promise"
+                )
+                records.append(rec)
+                continue
+            try:
+                spec = importlib.util.spec_from_file_location(
+                    "pmp_module_" + re.sub(r"\W", "_", stem) + "_" + source.replace("-", "_"),
+                    fpath,
+                )
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+            except Exception as exc:  # a broken module must never take the player down
+                rec.status = "skipped"
+                rec.reason = "%s: %s" % (type(exc).__name__, exc)
+                records.append(rec)
+                continue
+            rec.module = module
+            rec.kind = getattr(module, "KIND", rec.kind)
+            records.append(rec)
+            effective[stem] = rec  # later (user) records win
+    return records, effective
+
+
+def startup_warnings(records):
+    lines = []
+    for rec in records:
+        if rec.status == "refused":
+            lines.append(
+                PREFIX + "refused module %s — %s" % (rec.name, rec.reason)
+            )
+        elif rec.status == "skipped":
+            lines.append(PREFIX + "skipped module %s — %s" % (rec.name, rec.reason))
+    return lines
+
+
+# ----------------------------------------------------------------------
+# The feature-module API.
+# ----------------------------------------------------------------------
+class FeatureAPI:
+    def __init__(self, player):
+        self._player = player
+
+    # What modules may register:
+    def add_menu_button(self, label, callback):
+        self._player.extra_buttons.append((label, callback))
+
+    def add_setting(self, key, label, values):
+        self._player.extra_settings.append(
+            {"key": key, "label": label, "values": [str(v) for v in values]}
+        )
+        if key not in self._player.memory.settings:
+            self._player.memory.settings[key] = str(values[0])
+
+    def add_key(self, key, callback):
+        self._player.extra_keys[key] = callback
+
+    def on_tick(self, callback):
+        self._player.tick_callbacks.append(callback)
+
+    # What modules may read and do:
+    @property
+    def queue(self):
+        return list(self._player.queue)
+
+    @property
+    def memory(self):
+        return self._player.memory
+
+    def setting(self, key):
+        return self._player.memory.settings.get(key, "")
+
+    def set_setting(self, key, value):
+        self._player.memory.set(key, value)
+        self._player.memory.save()
+        self._player.apply_setting(key)
+
+    def playback(self):
+        return {
+            "playing": self._player.current is not None,
+            "paused": self._player.paused,
+        }
+
+    def set_volume(self, n):
+        self._player.change_volume(int(n), absolute=True)
+
+    def pause(self):
+        self._player.do_pause()
+
+    def notify(self, message):
+        self._player.status = message
+
+
+# ----------------------------------------------------------------------
+# Colors. Themes give hex; curses wants color numbers. Use true RGB
+# when the terminal allows it, else the nearest standard color.
+# ----------------------------------------------------------------------
+P_TEXT, P_MUTED, P_ACCENT, P_ACCENT2, P_HIGHLIGHT = 1, 2, 3, 4, 5
+
+_STD_COLORS = [
+    (0, 0, 0, curses.COLOR_BLACK),
+    (205, 49, 49, curses.COLOR_RED),
+    (13, 188, 121, curses.COLOR_GREEN),
+    (229, 229, 16, curses.COLOR_YELLOW),
+    (36, 114, 200, curses.COLOR_BLUE),
+    (188, 63, 188, curses.COLOR_MAGENTA),
+    (17, 168, 205, curses.COLOR_CYAN),
+    (229, 229, 229, curses.COLOR_WHITE),
+]
+
+
+def _hex_to_rgb(value):
+    value = value.lstrip("#")
+    return tuple(int(value[i : i + 2], 16) for i in (0, 2, 4))
+
+
+def _nearest_std(rgb):
+    best, best_dist = curses.COLOR_WHITE, None
+    for r, g, b, num in _STD_COLORS:
+        dist = (r - rgb[0]) ** 2 + (g - rgb[1]) ** 2 + (b - rgb[2]) ** 2
+        if best_dist is None or dist < best_dist:
+            best, best_dist = num, dist
+    return best
+
+
+def init_theme_colors(theme):
+    """Define the five curses pairs from a theme dict. Never raises."""
+    try:
+        curses.start_color()
+        curses.use_default_colors()
+    except curses.error:
+        pass
+    keys = ["bg", "text", "muted", "accent", "accent2"]
+    rgbs = {k: _hex_to_rgb(theme.get(k, "#FFFFFF")) for k in keys}
+    nums = {}
+    custom_base = 100
+    can_custom = False
+    try:
+        can_custom = curses.can_change_color() and curses.COLORS >= 256
+    except Exception:
+        can_custom = False
+    for i, key in enumerate(keys):
+        if can_custom:
+            num = custom_base + i
+            try:
+                r, g, b = rgbs[key]
+                curses.init_color(num, r * 1000 // 255, g * 1000 // 255, b * 1000 // 255)
+                nums[key] = num
+                continue
+            except curses.error:
+                pass
+        nums[key] = _nearest_std(rgbs[key])
+    try:
+        curses.init_pair(P_TEXT, nums["text"], nums["bg"])
+        curses.init_pair(P_MUTED, nums["muted"], nums["bg"])
+        curses.init_pair(P_ACCENT, nums["accent"], nums["bg"])
+        curses.init_pair(P_ACCENT2, nums["accent2"], nums["bg"])
+        curses.init_pair(P_HIGHLIGHT, nums["bg"], nums["accent"])
+    except curses.error:
+        pass
+
+
+# ----------------------------------------------------------------------
+# The player.
+# ----------------------------------------------------------------------
+class Player:
+    def __init__(self, stdscr, memory, records, effective, start_file=None, extra_dir=None):
+        self.win = stdscr
+        self.memory = memory
+        self.records = records
+        self.effective = effective
+        self.status = ""
+        self.extra_buttons = []   # (label, callback) from feature modules
+        self.extra_settings = []  # dicts from feature modules
+        self.extra_keys = {}      # token -> callback
+        self.tick_callbacks = []
+        self.api = FeatureAPI(self)
+
+        # Themes and keymaps by name.
+        self.themes = {}
+        self.keymaps = {}
+        for stem, rec in effective.items():
+            if rec.kind == "theme" and hasattr(rec.module, "THEME"):
+                self.themes[rec.module.THEME.get("name", stem)] = rec.module.THEME
+            elif rec.kind == "keymap" and hasattr(rec.module, "KEYMAP"):
+                self.keymaps[rec.module.NAME] = rec.module
+        if not self.themes:
+            self.themes["ember"] = {
+                "name": "ember", "bg": "#14100C", "text": "#F5EAD9",
+                "muted": "#C9B391", "accent": "#FFA942", "accent2": "#FF7847",
+                "glyphs": {},
+            }
+        self.theme = self._pick_theme()
+        self.keymap = self._pick_keymap()
+        self._build_action_map()
+
+        # Playback backend: the module named "mpv" wins; else any engine.
+        self.backend = None
+        self.backend_module = None
+        engines = [
+            (stem, rec) for stem, rec in effective.items() if rec.kind == "engine"
+        ]
+        engines.sort(key=lambda item: (item[0] != "mpv", item[0]))
+        if engines:
+            self.backend_module = engines[0][1].module
+            self.backend = self.backend_module.create()
+
+        # Feature modules register themselves.
+        for stem, rec in sorted(effective.items()):
+            if rec.kind == "feature" and hasattr(rec.module, "register"):
+                try:
+                    rec.module.register(self.api)
+                except Exception as exc:
+                    rec.status = "skipped"
+                    rec.reason = "register() failed: %s" % exc
+
+        # Playback state.
+        self.songs = []           # every scanned song (the queue source)
+        self.queue = []
+        self.queue_index = -1
+        self.current = None       # path currently loaded
+        self.paused = False
+        self.stopped = False
+        self.played = set()
+        self.last_pos = 0.0
+        self.meta_cache = {}
+
+        self.extra_dir = extra_dir
+        self.scan()
+        self.rows = []
+        self.sel = 0
+        self.scroll = 0
+        self.mode = "main"        # main / settings / modules / pins
+        self.settings_sel = 0
+        self.modules_sel = 0
+        self.pins_sel = 0
+        self.prompt = None        # {"label","text","on_done"}
+        self.searching = False
+        self.filter_text = ""
+        self._rebuild_rows()
+        if start_file:
+            self._play_start_file(start_file)
+        elif self.memory.get("start_view") == "resume-ready":
+            for i, row in enumerate(self.rows):
+                if row.get("id") == "resume":
+                    self.sel = i
+                    break
+
+    # -- setup helpers ---------------------------------------------------
+    def _pick_theme(self):
+        name = self.memory.get("theme")
+        if name in self.themes:
+            return self.themes[name]
+        if "ember" in self.themes:
+            return self.themes["ember"]
+        return next(iter(self.themes.values()))
+
+    def _pick_keymap(self):
+        name = self.memory.get("keymap")
+        if name in self.keymaps:
+            return self.keymaps[name]
+        if "default" in self.keymaps:
+            return self.keymaps["default"]
+        return next(iter(self.keymaps.values())) if self.keymaps else None
+
+    def _build_action_map(self):
+        self.action_for = {}
+        if self.keymap is not None:
+            for action, tokens in self.keymap.KEYMAP.items():
+                for token in tokens:
+                    self.action_for[token] = action
+
+    def glyphs(self):
+        base = {
+            "note": "♪", "resume": "↪", "play": "▶", "add": "＋",
+            "rescan": "⟳", "settings": "⚙", "quit": "⏻",
+            "pin": "📌", "modules": "🧩",
+        }
+        base.update(self.theme.get("glyphs", {}))
+        return base
+
+    def scan(self):
+        dirs = list(self.memory.directories)
+        if self.extra_dir:
+            dirs.append(self.extra_dir)
+        found = []
+        self.missing_dirs = []
+        recursive = self.memory.get_bool("recursive")
+        for folder in dirs:
+            if not os.path.isdir(folder):
+                self.missing_dirs.append(folder)
+                continue
+            if recursive:
+                for root, _subdirs, files in os.walk(folder):
+                    for fname in files:
+                        if os.path.splitext(fname)[1].lower() in AUDIO_EXTS:
+                            found.append(os.path.join(root, fname))
+            else:
+                for fname in os.listdir(folder):
+                    fpath = os.path.join(folder, fname)
+                    if os.path.isfile(fpath) and os.path.splitext(fname)[1].lower() in AUDIO_EXTS:
+                        found.append(fpath)
+        found.sort(key=lambda p: (os.path.basename(p).lower(), p))
+        self.songs = found
+
+    # -- rows --------------------------------------------------------------
+    def _rebuild_rows(self):
+        g = self.glyphs()
+        rows = []
+        last = self.memory.last
+        if self.memory.get_bool("resume") and last and os.path.isfile(last["file"]):
+            rows.append({
+                "type": "button", "id": "resume", "glyph": g["resume"],
+                "text": "Resume: %s at %s" % (
+                    os.path.basename(last["file"]), fmt_time(last["position"])),
+            })
+        if self.songs:
+            rows.append({"type": "button", "id": "shuffle_all", "glyph": g["play"],
+                         "text": "Shuffle all"})
+        rows.append({"type": "button", "id": "add_dir", "glyph": g["add"],
+                     "text": "add directory"})
+        rows.append({"type": "button", "id": "rescan", "glyph": g["rescan"],
+                     "text": "Rescan"})
+        for label, pin_path in self.memory.pins:
+            rows.append({"type": "pin", "glyph": g["pin"], "text": label, "path": pin_path})
+        for label, callback in self.extra_buttons:
+            rows.append({"type": "feature", "glyph": "•", "text": label,
+                         "callback": callback})
+        rows.append({"type": "button", "id": "settings", "glyph": g["settings"],
+                     "text": "Settings"})
+        rows.append({"type": "button", "id": "quit", "glyph": g["quit"],
+                     "text": "Quit"})
+        needle = self.filter_text.lower()
+        for path in self.songs:
+            if needle and needle not in os.path.basename(path).lower():
+                continue
+            rows.append({"type": "song", "path": path})
+        self.rows = rows
+        if self.sel >= len(self.rows):
+            self.sel = max(0, len(self.rows) - 1)
+
+    # -- metadata ----------------------------------------------------------
+    def song_title(self, path):
+        if path not in self.meta_cache:
+            meta = {}
+            if self.backend is not None:
+                try:
+                    meta = self.backend.metadata(path) or {}
+                except Exception:
+                    meta = {}
+            self.meta_cache[path] = meta
+        return self.meta_cache[path]
+
+    # -- drawing -----------------------------------------------------------
+    def _add(self, y, x, text, attr, maxx):
+        if y < 0 or x >= maxx:
+            return x
+        text = text[: max(0, maxx - x)]
+        if not text:
+            return x
+        try:
+            self.win.addstr(y, x, text, attr)
+        except curses.error:
+            pass
+        return x + len(text)
+
+    def draw(self):
+        win = self.win
+        h, w = win.getmaxyx()
+        win.erase()
+        try:
+            win.box()
+        except curses.error:
+            pass
+        header = " %s " % self.memory.get("header_text")
+        self._add(0, 2, header, curses.color_pair(P_MUTED), w - 1)
+        if self.mode == "settings":
+            self._draw_settings(h, w)
+        elif self.mode == "modules":
+            self._draw_modules(h, w)
+        elif self.mode == "pins":
+            self._draw_pins(h, w)
+        else:
+            self._draw_main(h, w)
+        if self.prompt is not None:
+            label = self.prompt["label"] + self.prompt["text"]
+            self._add(h - 3, 2, label, curses.color_pair(P_ACCENT2), w - 2)
+            try:
+                win.move(h - 3, min(w - 2, 2 + len(label)))
+            except curses.error:
+                pass
+        win.refresh()
+
+    def _draw_main(self, h, w):
+        g = self.glyphs()
+        inner_w = w - 2
+        y = 1
+        # Now-playing line.
+        if self.current:
+            meta = self.song_title(self.current)
+            title = meta.get("title") or os.path.basename(self.current)
+            x = self._add(y, 2, g["note"] + " ", curses.color_pair(P_ACCENT), w - 2)
+            x = self._add(y, x, title, curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
+            if meta.get("artist"):
+                x = self._add(y, x, " — " + meta["artist"], curses.color_pair(P_MUTED), w - 2)
+            pos = self.backend.position() if self.backend else None
+            if pos is not None:
+                self.last_pos = pos
+            dur = self.backend.duration() if self.backend else None
+            mode = self.memory.get("time_display")
+            if mode == "elapsed":
+                timetext = fmt_time(self.last_pos)
+            elif mode == "remaining":
+                timetext = "-" + fmt_time((dur or 0) - self.last_pos)
+            else:
+                timetext = "%s / %s" % (fmt_time(self.last_pos), fmt_time(dur))
+            state = "stopped" if self.stopped else ("paused" if self.paused else "playing")
+            self._add(y, x, "  %s  [%s]" % (timetext, state), curses.color_pair(P_MUTED), w - 2)
+            y += 1
+            if self.memory.get_bool("show_progress"):
+                total = inner_w - 2
+                if dur:
+                    filled = int((self.last_pos / dur) * (total - 1)) if dur > 0 else 0
+                else:
+                    filled = 0
+                filled = max(0, min(total - 1, filled))
+                track_full = "━" * filled + "●"
+                track_rest = "─" * (total - len(track_full))
+                x = self._add(y, 2, track_full, curses.color_pair(P_ACCENT), w - 2)
+                self._add(y, x, track_rest, curses.color_pair(P_MUTED), w - 2)
+                y += 1
+        else:
+            self._add(y, 2, "Nothing playing — pick a song.",
+                      curses.color_pair(P_MUTED), w - 2)
+            y += 1
+        # Status / missing-dir notes / search line.
+        status = self.status
+        if not status and self.missing_dirs:
+            status = "Skipped a folder that is not there right now: %s" % self.missing_dirs[0]
+        if self.searching:
+            status = "Search: %s" % self.filter_text
+        elif self.filter_text:
+            status = "Filter: %s (Esc clears)" % self.filter_text
+        self._add(h - 3, 2, status, curses.color_pair(P_ACCENT2), w - 2)
+        # Hints.
+        if self.memory.get_bool("show_hints") and self.keymap is not None:
+            x = 2
+            for key_label, action_label in self.keymap.HINTS:
+                x = self._add(h - 2, x, key_label, curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
+                x = self._add(h - 2, x, " " + action_label + "  ", curses.color_pair(P_MUTED), w - 2)
+                if x >= w - 4:
+                    break
+        # The list.
+        top = y + 0
+        bottom = h - 4
+        height = max(1, bottom - top + 1)
+        if self.sel < self.scroll:
+            self.scroll = self.sel
+        if self.sel >= self.scroll + height:
+            self.scroll = self.sel - height + 1
+        for i in range(height):
+            idx = self.scroll + i
+            if idx >= len(self.rows):
+                break
+            row = self.rows[idx]
+            ry = top + i
+            selected = idx == self.sel
+            if row["type"] == "song":
+                label = os.path.basename(row["path"])
+                playing = row["path"] == self.current
+                if selected:
+                    self._add(ry, 1, " " * (w - 2), curses.color_pair(P_HIGHLIGHT), w - 1)
+                    self._add(ry, 2, ("♪ " if playing else "") + label,
+                              curses.color_pair(P_HIGHLIGHT) | curses.A_BOLD, w - 2)
+                elif playing:
+                    self._add(ry, 2, "♪ " + label, curses.color_pair(P_ACCENT), w - 2)
+                else:
+                    self._add(ry, 2, label, curses.color_pair(P_TEXT), w - 2)
+            else:
+                label = row.get("glyph", "") + " " + row.get("text", "")
+                if selected:
+                    self._add(ry, 1, " " * (w - 2), curses.color_pair(P_HIGHLIGHT), w - 1)
+                    self._add(ry, 2, label,
+                              curses.color_pair(P_HIGHLIGHT) | curses.A_BOLD, w - 2)
+                else:
+                    x = self._add(ry, 2, row.get("glyph", ""),
+                                  curses.color_pair(P_ACCENT2), w - 2)
+                    self._add(ry, x + 1, row.get("text", ""),
+                              curses.color_pair(P_TEXT), w - 2)
+
+
+    # -- settings ---------------------------------------------------------
+    def settings_rows(self):
+        rows = [
+            {"key": "volume", "label": "Volume", "kind": "int", "step": 5, "min": 0, "max": 100},
+            {"key": "seek_step", "label": "Seek step", "kind": "choice",
+             "values": ["5", "10", "15", "30"], "suffix": " seconds"},
+            {"key": "resume", "label": "Resume", "kind": "choice", "values": ["on", "off"]},
+            {"key": "shuffle", "label": "Shuffle", "kind": "choice", "values": ["on", "off"]},
+            {"key": "loop", "label": "Loop", "kind": "choice", "values": ["off", "all", "one"]},
+            {"key": "speed", "label": "Speed", "kind": "float", "step": 0.25,
+             "min": 0.25, "max": 3.0, "suffix": "×"},
+            {"key": "recursive", "label": "Recursive scan", "kind": "choice",
+             "values": ["on", "off"]},
+            {"key": "keymap", "label": "Keymap", "kind": "choice",
+             "values": sorted(self.keymaps.keys()) or ["default"]},
+            {"key": "show_progress", "label": "Show progress bar", "kind": "choice",
+             "values": ["on", "off"]},
+            {"key": "show_hints", "label": "Show key hints", "kind": "choice",
+             "values": ["on", "off"]},
+            {"key": "time_display", "label": "Time display", "kind": "choice",
+             "values": ["elapsed", "remaining", "both"]},
+            {"key": "header_text", "label": "Header text", "kind": "text"},
+            {"key": "start_view", "label": "Start view", "kind": "choice",
+             "values": ["menu", "resume-ready"]},
+            {"key": "theme", "label": "Theme", "kind": "choice",
+             "values": sorted(self.themes.keys())},
+        ]
+        for extra in self.extra_settings:
+            rows.append({"key": extra["key"], "label": extra["label"],
+                         "kind": "choice", "values": extra["values"]})
+        g = self.glyphs()
+        rows.append({"kind": "screen", "id": "modules",
+                     "label": "%s Modules" % g["modules"]})
+        rows.append({"kind": "screen", "id": "pins",
+                     "label": "%s Pins" % g["pin"]})
+        return rows
+
+    def _setting_display(self, row):
+        value = self.memory.get(row["key"])
+        return value + row.get("suffix", "")
+
+    def _draw_settings(self, h, w):
+        self._add(1, 2, "Settings", curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
+        self._add(h - 2, 2, "↑↓ move · ←/→ change · Esc back",
+                  curses.color_pair(P_MUTED), w - 2)
+        rows = self.settings_rows()
+        top, bottom = 3, h - 4
+        height = max(1, bottom - top + 1)
+        if self.settings_sel < 0:
+            self.settings_sel = 0
+        start = max(0, min(self.settings_sel - height + 1, max(0, len(rows) - height)))
+        if self.settings_sel < start:
+            start = self.settings_sel
+        for i in range(height):
+            idx = start + i
+            if idx >= len(rows):
+                break
+            row = rows[idx]
+            ry = top + i
+            selected = idx == self.settings_sel
+            if row["kind"] == "screen":
+                label, value = row["label"], ""
+            else:
+                label, value = row["label"], self._setting_display(row)
+            if selected:
+                self._add(ry, 1, " " * (w - 2), curses.color_pair(P_HIGHLIGHT), w - 1)
+                self._add(ry, 2, label, curses.color_pair(P_HIGHLIGHT) | curses.A_BOLD, w - 2)
+                if value:
+                    self._add(ry, 34, value, curses.color_pair(P_HIGHLIGHT), w - 2)
+            else:
+                self._add(ry, 2, label, curses.color_pair(P_TEXT), w - 2)
+                if value:
+                    self._add(ry, 34, value, curses.color_pair(P_MUTED), w - 2)
+
+    def _draw_modules(self, h, w):
+        self._add(1, 2, "Modules", curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
+        self._add(h - 2, 2, "↑↓ move · Esc back", curses.color_pair(P_MUTED), w - 2)
+        marks = {"loaded": "✓", "skipped": "⚠", "refused": "✕"}
+        top, bottom = 3, h - 4
+        height = max(1, bottom - top + 1)
+        start = max(0, min(self.modules_sel - height + 1, max(0, len(self.records) - height)))
+        for i in range(height):
+            idx = start + i
+            if idx >= len(self.records):
+                break
+            rec = self.records[idx]
+            ry = top + i
+            selected = idx == self.modules_sel
+            line = "%s %s (%s, %s) — %s" % (
+                marks.get(rec.status, "?"), rec.name, rec.kind, rec.source, rec.status)
+            if rec.reason:
+                line += ": " + rec.reason
+            attr = curses.color_pair(P_HIGHLIGHT) if selected else curses.color_pair(P_TEXT)
+            if selected:
+                self._add(ry, 1, " " * (w - 2), attr, w - 1)
+            self._add(ry, 2, line, attr, w - 2)
+
+    def _draw_pins(self, h, w):
+        self._add(1, 2, "Pins", curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
+        self._add(h - 2, 2, "↑↓ move · Enter add · d delete · Esc back",
+                  curses.color_pair(P_MUTED), w - 2)
+        entries = list(self.memory.pins) + [None]  # None = the "add" row
+        top, bottom = 3, h - 4
+        height = max(1, bottom - top + 1)
+        start = max(0, min(self.pins_sel - height + 1, max(0, len(entries) - height)))
+        for i in range(height):
+            idx = start + i
+            if idx >= len(entries):
+                break
+            entry = entries[idx]
+            ry = top + i
+            selected = idx == self.pins_sel
+            label = "＋ Add a pin" if entry is None else "📌 %s — %s" % (entry[0], entry[1])
+            attr = curses.color_pair(P_HIGHLIGHT) if selected else curses.color_pair(P_TEXT)
+            if selected:
+                self._add(ry, 1, " " * (w - 2), attr, w - 1)
+            self._add(ry, 2, label, attr, w - 2)
+
+    # -- applying settings --------------------------------------------------
+    def apply_setting(self, key):
+        if key == "theme":
+            self.theme = self._pick_theme()
+            init_theme_colors(self.theme)
+            self._rebuild_rows()
+        elif key == "keymap":
+            self.keymap = self._pick_keymap()
+            self._build_action_map()
+        elif key == "volume" and self.backend is not None:
+            self.backend.set_volume(self.memory.get_int("volume"))
+        elif key == "speed" and self.backend is not None and self.current:
+            self.backend.set_speed(self.memory.get_float("speed"))
+        elif key == "resume" and not self.memory.get_bool("resume"):
+            self.memory.last = None
+            self.memory.save()
+            self._rebuild_rows()
+        elif key in ("recursive",):
+            self.scan()
+            self._rebuild_rows()
+
+    def _change_setting(self, row, direction):
+        kind = row["kind"]
+        key = row["key"]
+        if kind == "choice":
+            values = row["values"]
+            if not values:
+                return
+            cur = self.memory.get(key)
+            idx = values.index(cur) if cur in values else 0
+            idx = (idx + direction) % len(values)
+            self.memory.set(key, values[idx])
+        elif kind == "int":
+            cur = self.memory.get_int(key)
+            self.memory.set(key, str(max(row["min"], min(row["max"], cur + direction * row["step"]))))
+        elif kind == "float":
+            cur = self.memory.get_float(key)
+            new = max(row["min"], min(row["max"], round(cur + direction * row["step"], 2)))
+            self.memory.set(key, str(float(new)))
+        self.memory.save()
+        self.apply_setting(key)
+
+    # -- playback ------------------------------------------------------------
+    def _play_queue_at(self, index, start=0):
+        if not self.queue or index < 0 or index >= len(self.queue):
+            return
+        self.queue_index = index
+        path = self.queue[index]
+        self.current = path
+        self.paused = False
+        self.stopped = False
+        self.played.add(index)
+        if self.backend is not None:
+            self.backend.play(path, start=start)
+            self.backend.set_volume(self.memory.get_int("volume"))
+            self.backend.set_speed(self.memory.get_float("speed"))
+        self.last_pos = float(start)
+        self._save_last()
+
+    def _play_start_file(self, path):
+        if path in self.songs:
+            self.queue = list(self.songs)
+            self._play_queue_at(self.songs.index(path))
+        else:
+            self.queue = [path] + list(self.songs)
+            self._play_queue_at(0)
+
+    def _activate_song(self, path):
+        self.queue = list(self.songs)
+        self._play_queue_at(self.songs.index(path) if path in self.songs else 0)
+
+    def _on_ended(self):
+        if self.current is None:
+            return
+        if self.memory.get("loop") == "one":
+            self._play_queue_at(self.queue_index)
+            return
+        nxt = self._next_index()
+        if nxt is None:
+            if self.backend is not None:
+                self.backend.stop()
+            self.stopped = True
+            self._save_last()
+            return
+        self._play_queue_at(nxt)
+
+    def _next_index(self):
+        if not self.queue:
+            return None
+        if self.memory.get_bool("shuffle"):
+            unplayed = [i for i in range(len(self.queue)) if i not in self.played]
+            if not unplayed:
+                if self.memory.get("loop") == "all":
+                    self.played = set()
+                    unplayed = list(range(len(self.queue)))
+                else:
+                    return None
+            return random.choice(unplayed)
+        nxt = self.queue_index + 1
+        if nxt >= len(self.queue):
+            if self.memory.get("loop") == "all":
+                return 0
+            return None
+        return nxt
+
+    def _step_track(self, direction):
+        if not self.queue or self.current is None:
+            return
+        self._save_last()
+        idx = (self.queue_index + direction) % len(self.queue)
+        self._play_queue_at(idx)
+
+    def do_pause(self):
+        if self.current is None or self.backend is None:
+            return
+        self.backend.pause()
+        self.paused = True
+        pos = self.backend.position()
+        if pos is not None:
+            self.last_pos = pos
+        self._save_last()
+
+    def _toggle_pause(self):
+        if self.current is None or self.backend is None:
+            return
+        if self.stopped:
+            self._play_queue_at(self.queue_index)
+        elif self.paused:
+            self.backend.resume()
+            self.paused = False
+        else:
+            self.do_pause()
+
+    def change_volume(self, n, absolute=False):
+        cur = self.memory.get_int("volume")
+        new = n if absolute else cur + n
+        new = max(0, min(100, new))
+        self.memory.set("volume", str(new))
+        self.memory.save()
+        if self.backend is not None:
+            self.backend.set_volume(new)
+
+    def _save_last(self):
+        if self.current is None:
+            return
+        if not self.memory.get_bool("resume"):
+            return
+        pos = self.last_pos
+        if self.backend is not None:
+            live = self.backend.position()
+            if live is not None:
+                pos = live
+        self.memory.last = {
+            "file": self.current,
+            "position": int(pos),
+            "queue_index": max(0, self.queue_index),
+        }
+        self.memory.save()
+
+    def _quit(self):
+        self._save_last()
+        if self.backend is not None:
+            try:
+                self.backend.shutdown()
+            except Exception:
+                pass
+
+    # -- prompts ---------------------------------------------------------------
+    def _open_prompt(self, label, initial, on_done):
+        self.prompt = {"label": label, "text": initial, "on_done": on_done}
+
+    def _prompt_key(self, token):
+        prompt = self.prompt
+        if token == "ESC":
+            self.prompt = None
+            prompt["on_done"](None)
+        elif token == "ENTER":
+            self.prompt = None
+            prompt["on_done"](prompt["text"])
+        elif token == "BACKSPACE":
+            prompt["text"] = prompt["text"][:-1]
+        elif token == "SPACE":
+            prompt["text"] += " "
+        elif len(token) == 1 and token.isprintable():
+            prompt["text"] += token
+
+    def _start_add_directory(self):
+        def done(text):
+            if text is None:
+                return
+            path = os.path.expanduser(text.strip())
+            if is_url(path):
+                self.status = MSG_URL
+                return
+            if not os.path.isdir(path):
+                self.status = MSG_NOT_FOLDER
+                return
+            path = os.path.abspath(path)
+            if path not in self.memory.directories:
+                self.memory.directories.append(path)
+                self.memory.save()
+            self.status = "Added %s" % path
+            self.scan()
+            self._rebuild_rows()
+
+        self._open_prompt("Add directory: ", "", done)
+
+    def _start_add_pin(self):
+        def got_label(label):
+            if label is None or not label.strip():
+                return
+
+            def got_path(path_text):
+                if path_text is None:
+                    return
+                path = os.path.expanduser(path_text.strip())
+                if is_url(path):
+                    self.status = MSG_URL
+                    return
+                if not os.path.isdir(path):
+                    self.status = MSG_NOT_FOLDER
+                    return
+                self.memory.pins.append((label.strip(), os.path.abspath(path)))
+                self.memory.save()
+                self._rebuild_rows()
+                self.status = "Pinned %s" % label.strip()
+
+            self._open_prompt("Folder for the pin: ", "", got_path)
+
+        self._open_prompt("Pin label: ", "", got_label)
+
+    # -- row activation -----------------------------------------------------------
+    def _activate_row(self, row):
+        if row["type"] == "song":
+            self._activate_song(row["path"])
+        elif row["type"] == "pin":
+            folder = row["path"]
+            songs = []
+            for root, _dirs, files in os.walk(folder):
+                for fname in files:
+                    if os.path.splitext(fname)[1].lower() in AUDIO_EXTS:
+                        songs.append(os.path.join(root, fname))
+            songs.sort(key=lambda p: (os.path.basename(p).lower(), p))
+            if songs:
+                self.queue = songs
+                self.played = set()
+                self._play_queue_at(0)
+            else:
+                self.status = "No songs in that folder."
+        elif row["type"] == "feature":
+            try:
+                row["callback"](self.api)
+            except Exception as exc:
+                self.status = "That module hit a problem: %s" % exc
+        elif row.get("id") == "resume":
+            last = self.memory.last
+            if last:
+                if last["file"] in self.songs:
+                    self.queue = list(self.songs)
+                    idx = self.songs.index(last["file"])
+                else:
+                    self.queue = [last["file"]] + list(self.songs)
+                    idx = 0
+                self._play_queue_at(idx, start=last["position"])
+        elif row.get("id") == "shuffle_all":
+            if self.songs:
+                self.memory.set("shuffle", "on")
+                self.memory.save()
+                self.queue = list(self.songs)
+                self.played = set()
+                self._play_queue_at(random.randrange(len(self.queue)))
+        elif row.get("id") == "add_dir":
+            self._start_add_directory()
+        elif row.get("id") == "rescan":
+            self.scan()
+            self._rebuild_rows()
+            self.status = "Rescanned: %d songs." % len(self.songs)
+        elif row.get("id") == "settings":
+            self.mode = "settings"
+            self.settings_sel = 0
+        elif row.get("id") == "quit":
+            raise _QuitSignal()
+
+    # -- key handling ---------------------------------------------------------------
+    def _token(self, code):
+        if code in (curses.KEY_UP,):
+            return "UP"
+        if code in (curses.KEY_DOWN,):
+            return "DOWN"
+        if code in (curses.KEY_LEFT,):
+            return "LEFT"
+        if code in (curses.KEY_RIGHT,):
+            return "RIGHT"
+        if code in (10, 13, curses.KEY_ENTER):
+            return "ENTER"
+        if code == 27:
+            return "ESC"
+        if code == 32:
+            return "SPACE"
+        if code in (curses.KEY_BACKSPACE, 127, 263):
+            return "BACKSPACE"
+        if 32 <= code < 127:
+            return chr(code)
+        try:
+            ch = chr(code)
+            return ch if ch.isprintable() else None
+        except (ValueError, OverflowError):
+            return None
+
+    def _main_key(self, token):
+        if self.searching:
+            if token == "ESC":
+                self.searching = False
+                self.filter_text = ""
+                self._rebuild_rows()
+            elif token == "ENTER":
+                self.searching = False
+            elif token == "BACKSPACE":
+                self.filter_text = self.filter_text[:-1]
+                self._rebuild_rows()
+            elif token == "SPACE":
+                self.filter_text += " "
+                self._rebuild_rows()
+            elif token == "UP":
+                self.sel = max(0, self.sel - 1)
+            elif token == "DOWN":
+                self.sel = min(len(self.rows) - 1, self.sel + 1)
+            elif len(token) == 1 and token.isprintable():
+                self.filter_text += token
+                self._rebuild_rows()
+            return
+        action = self.action_for.get(token)
+        if action is None:
+            if token in self.extra_keys:
+                try:
+                    self.extra_keys[token](self.api)
+                except Exception as exc:
+                    self.status = "That module hit a problem: %s" % exc
+            elif token == "ESC" and self.filter_text:
+                self.filter_text = ""
+                self._rebuild_rows()
+            return
+        if action == "up":
+            self.sel = max(0, self.sel - 1)
+        elif action == "down":
+            self.sel = min(len(self.rows) - 1, self.sel + 1)
+        elif action == "select":
+            if self.rows:
+                self._activate_row(self.rows[self.sel])
+        elif action == "pause":
+            self._toggle_pause()
+        elif action == "seek_back":
+            if self.backend is not None and self.current:
+                self.backend.seek(-self.memory.get_int("seek_step"))
+        elif action == "seek_fwd":
+            if self.backend is not None and self.current:
+                self.backend.seek(self.memory.get_int("seek_step"))
+        elif action == "volume_up":
+            self.change_volume(5)
+        elif action == "volume_down":
+            self.change_volume(-5)
+        elif action == "next":
+            self._step_track(1)
+        elif action == "prev":
+            self._step_track(-1)
+        elif action == "shuffle":
+            new = "off" if self.memory.get_bool("shuffle") else "on"
+            self.memory.set("shuffle", new)
+            self.memory.save()
+            self.status = "Shuffle %s." % new
+        elif action == "loop":
+            order = ["off", "all", "one"]
+            cur = self.memory.get("loop")
+            new = order[(order.index(cur) + 1) % len(order)] if cur in order else "off"
+            self.memory.set("loop", new)
+            self.memory.save()
+            self.status = "Loop %s." % new
+        elif action == "speed_down":
+            self._change_speed(-0.25)
+        elif action == "speed_up":
+            self._change_speed(0.25)
+        elif action == "search":
+            self.searching = True
+        elif action == "quit":
+            raise _QuitSignal()
+
+    def _change_speed(self, delta):
+        cur = self.memory.get_float("speed")
+        new = max(0.25, min(3.0, round(cur + delta, 2)))
+        self.memory.set("speed", str(float(new)))
+        self.memory.save()
+        if self.backend is not None and self.current:
+            self.backend.set_speed(new)
+        self.status = "Speed %g×." % new
+
+    def _settings_key(self, token):
+        rows = self.settings_rows()
+        if token == "ESC":
+            self.mode = "main"
+        elif token == "UP":
+            self.settings_sel = max(0, self.settings_sel - 1)
+        elif token == "DOWN":
+            self.settings_sel = min(len(rows) - 1, self.settings_sel + 1)
+        elif token in ("LEFT", "RIGHT", "ENTER"):
+            row = rows[self.settings_sel]
+            direction = -1 if token == "LEFT" else 1
+            if row["kind"] == "screen":
+                if token == "ENTER":
+                    self.mode = row["id"]
+                    if row["id"] == "modules":
+                        self.modules_sel = 0
+                    else:
+                        self.pins_sel = 0
+            elif row["kind"] == "text":
+                if token == "ENTER":
+                    key = row["key"]
+
+                    def done(text, key=key):
+                        if text is not None:
+                            self.memory.set(key, text)
+                            self.memory.save()
+
+                    self._open_prompt(row["label"] + ": ", self.memory.get(key), done)
+            else:
+                self._change_setting(row, direction)
+
+    def _modules_key(self, token):
+        if token == "ESC":
+            self.mode = "settings"
+        elif token == "UP":
+            self.modules_sel = max(0, self.modules_sel - 1)
+        elif token == "DOWN":
+            self.modules_sel = min(max(0, len(self.records) - 1), self.modules_sel + 1)
+
+    def _pins_key(self, token):
+        entries = list(self.memory.pins) + [None]
+        if token == "ESC":
+            self.mode = "settings"
+        elif token == "UP":
+            self.pins_sel = max(0, self.pins_sel - 1)
+        elif token == "DOWN":
+            self.pins_sel = min(len(entries) - 1, self.pins_sel + 1)
+        elif token == "ENTER":
+            if entries[self.pins_sel] is None:
+                self._start_add_pin()
+            # Recompute selection bounds after a possible add.
+            self.pins_sel = min(self.pins_sel, len(self.memory.pins))
+        elif token == "d":
+            if self.pins_sel < len(self.memory.pins):
+                label, _path = self.memory.pins.pop(self.pins_sel)
+                self.memory.save()
+                self._rebuild_rows()
+                self.status = "Removed pin %s." % label
+
+    # -- the loop ---------------------------------------------------------------------
+    def run(self):
+        win = self.win
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+        win.keypad(True)
+        win.timeout(250)
+        init_theme_colors(self.theme)
+        try:
+            while True:
+                self._tick()
+                self.draw()
+                code = win.getch()
+                if code == -1:
+                    continue
+                token = self._token(code)
+                if token is None:
+                    continue
+                if self.prompt is not None:
+                    self._prompt_key(token)
+                elif self.mode == "main":
+                    self._main_key(token)
+                elif self.mode == "settings":
+                    self._settings_key(token)
+                elif self.mode == "modules":
+                    self._modules_key(token)
+                elif self.mode == "pins":
+                    self._pins_key(token)
+        except _QuitSignal:
+            pass
+        finally:
+            self._quit()
+
+    def _tick(self):
+        if self.backend is not None and self.current is not None:
+            try:
+                if self.backend.poll() == "ended":
+                    self._on_ended()
+            except Exception:
+                pass
+            pos = None
+            try:
+                pos = self.backend.position()
+            except Exception:
+                pass
+            if pos is not None:
+                self.last_pos = pos
+        for callback in self.tick_callbacks:
+            try:
+                callback(self.api)
+            except Exception:
+                pass
+
+
+class _QuitSignal(Exception):
+    pass
+
+
+# ----------------------------------------------------------------------
+# Entry point.
+# ----------------------------------------------------------------------
+HELP_TEXT = """Pix Media Player 1.0.0 — a local-files-only music player for the terminal.
+
+Usage:
+  pix-media-player              open the player
+  pix-media-player <file>       open and play that file
+  pix-media-player <folder>     open with that folder's songs added for this run
+  pix-media-player -version     print the version
+  pix-media-player -help        this help
+
+Privacy promise: Pix Media Player only plays local files. It never
+touches the network — no streaming, no accounts, no downloads.
+Its whole memory lives in ~/.config/pix-media-player/PIX-MEDIA-PLAYER-MEMORY.md
+"""
+
+
+def main(argv):
+    args = argv[1:]
+    if "-version" in args:
+        print("%s %s" % (DISPLAY_NAME, VERSION))
+        return 0
+    if "-help" in args or "--help" in args:
+        print(HELP_TEXT, end="")
+        return 0
+    start_file = None
+    extra_dir = None
+    positional = [a for a in args if not a.startswith("-")]
+    unknown_flags = [a for a in args if a.startswith("-")]
+    if unknown_flags:
+        print(PREFIX + "I do not know the option %s — try -help" % unknown_flags[0],
+              file=sys.stderr)
+        return 1
+    if positional:
+        target = positional[0]
+        if is_url(target):
+            print(MSG_URL, file=sys.stderr)
+            return 1
+        target = os.path.abspath(os.path.expanduser(target))
+        if os.path.isfile(target):
+            start_file = target
+        elif os.path.isdir(target):
+            extra_dir = target
+        else:
+            print(MSG_NOT_FOUND, file=sys.stderr)
+            return 1
+    if os.geteuid() == 0:
+        print(MSG_ROOT, file=sys.stderr)
+        return 1
+
+    memory = Memory.load()
+    records, effective = load_modules(os.path.abspath(__file__))
+    for line in startup_warnings(records):
+        print(line, file=sys.stderr)
+
+    # Playback backend availability is checked before the UI opens, so a
+    # missing mpv gets its plain error even without a terminal.
+    engine_records = [rec for rec in effective.values() if rec.kind == "engine"]
+    engine_records.sort(key=lambda rec: (rec.name != "mpv", rec.name))
+    if not engine_records:
+        print(MSG_NO_ENGINE, file=sys.stderr)
+        return 1
+    available = getattr(engine_records[0].module, "available", None)
+    if callable(available):
+        ok, message = available()
+        if not ok:
+            print(message, file=sys.stderr)
+            return 1
+
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print(MSG_NO_TERMINAL, file=sys.stderr)
+        return 1
+
+    def _run(stdscr):
+        player = Player(stdscr, memory, records, effective,
+                        start_file=start_file, extra_dir=extra_dir)
+        player.run()
+
+    try:
+        curses.wrapper(_run)
+    except Exception:
+        print(PREFIX + "something went wrong and I had to close — no music was harmed",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

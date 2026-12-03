@@ -34,6 +34,7 @@ this is an side project of mine all the code is open source, as it is my gift to
 | **env-check** (`env-check/`) | What dev tools live on this machine, and which versions. | `makepkg -si` in its folder |
 | **chess-clock** (`chess-clock/`) | A chess clock in your terminal — SPACE slaps the clock, flag falls at zero. | `makepkg -si` in its folder |
 | **Pixonix-store** (`pixonix-store/`) | An isolated, Nix-style installer for Arch packages: per-version rooms in your home folder, swap versions with one command, pacman never touched. Built by opencode from Wren's spec; all 8 acceptance tests pass (see its TEST-REPORT.md). | `makepkg -si` in its folder, or `sudo ./install.sh` |
+| **Pix Media Player** (`pix-media-player/`) | A music player for the terminal, powered by mpv. Local files only — the privacy promise: it never touches the network. Fully modular (themes, keymaps, and features are drop-in modules), with a settings screen and resume-where-you-left-off. 17 of 18 acceptance tests pass; the last one needs a real mpv playback run (see its TEST-REPORT.md). | `makepkg -si` in its folder, or `sudo ./install.sh` |
 
 ## The team
 
