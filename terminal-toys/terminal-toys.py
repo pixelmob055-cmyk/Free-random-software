@@ -43,7 +43,7 @@ import random
 import sys
 import time
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 TOYS = ("pipes, matrix, rainbow, maze, fire, life, snake, donut, bounce, "
         "snow, rain, stars, clock, plasma, aquarium, fortune, breakout, "
@@ -1302,6 +1302,50 @@ def toy_dna(stdscr):
 
 
 # ----------------------------------------------------------------------
+# secret — an easter egg. Not listed anywhere. You didn't hear it from me.
+# ----------------------------------------------------------------------
+
+def toy_secret(stdscr):
+    height, width = stage(stdscr)
+    plain = big_text_font("I ENJOY", BIGFONT)
+    glyphs = [(BIGFONT["Z"], 1), (BIGFONT["E"], 2), (BIGFONT["I"], 4)]  # red, green, blue
+    stars = []
+    frames = 0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        frames += 1
+        if frames % 12 == 1:
+            stars = [(random.randrange(height), random.randrange(width))
+                     for _ in range(30)]
+        stdscr.erase()
+        for (y, x) in stars:
+            try:
+                stdscr.addstr(y, x, "·", curses.color_pair(7))
+            except curses.error:
+                pass
+        top = max(0, height // 2 - 6)
+        left1 = max(0, (width - len(plain[0])) // 2)
+        for i, row in enumerate(plain):
+            try:
+                stdscr.addstr(top + i, left1, row,
+                              curses.color_pair(7) | curses.A_BOLD)
+            except curses.error:
+                pass
+        total_w = sum(len(g[0]) + 1 for g, _pair in glyphs) - 1
+        x = max(0, (width - total_w) // 2)
+        for glyph, pair in glyphs:
+            for i in range(5):
+                try:
+                    stdscr.addstr(top + 6 + i, x, glyph[i],
+                                  curses.color_pair(pair) | curses.A_BOLD)
+                except curses.error:
+                    pass
+            x += len(glyph[0]) + 1
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
 # The toy box lid: argument handling
 # ----------------------------------------------------------------------
 
@@ -1328,6 +1372,7 @@ SCREEN_TOYS = {
     "spiral": toy_spiral,
     "tron": toy_tron,
     "dna": toy_dna,
+    "secret": toy_secret,  # easter egg — deliberately not in TOYS or list
 }
 
 
