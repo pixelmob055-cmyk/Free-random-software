@@ -70,7 +70,14 @@ class _Ipc:
         except ValueError:
             return
         if msg.get("event") == "end-file":
-            self._ended = True
+            # mpv fires end-file for more than a natural finish: reason
+            # "stop" when a loadfile replaces the playing track, "quit",
+            # "redirect". Only a true end ("eof") — or a file that died
+            # trying ("error") — may count as the track ending. Counting
+            # "stop" made every track change plant the next skip, and the
+            # player cycled through songs on its own (the v1.0.0 bug).
+            if msg.get("reason") in ("eof", "error"):
+                self._ended = True
         rid = msg.get("request_id")
         if rid is not None:
             self._replies[rid] = msg
@@ -176,6 +183,9 @@ class MpvBackend:
     # -- the contract ---------------------------------------------------
     def play(self, path, start=0):
         self._ensure_started()
+        # Drop any end signal left over from the previous track, so it
+        # can never be mistaken for this track finishing.
+        self._ipc.take_ended()
         if start and start > 0:
             self._ipc.command("loadfile", path, "replace", {"start": str(start)})
         else:
@@ -211,16 +221,24 @@ class MpvBackend:
             self._ipc.command("set_property", "speed", float(x))
 
     def position(self):
+        # A slow or missing answer means "unknown", never an error and
+        # never a finished track — IPC trouble is swallowed here.
         if self._ipc is None:
             return None
-        val = self._ipc.get("time-pos")
-        return float(val) if val is not None else None
+        try:
+            val = self._ipc.get("time-pos")
+            return float(val) if val is not None else None
+        except Exception:
+            return None
 
     def duration(self):
         if self._ipc is None:
             return None
-        val = self._ipc.get("duration")
-        return float(val) if val is not None else None
+        try:
+            val = self._ipc.get("duration")
+            return float(val) if val is not None else None
+        except Exception:
+            return None
 
     def is_paused(self):
         if self._ipc is None:

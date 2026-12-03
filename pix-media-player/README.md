@@ -4,7 +4,7 @@ A VLC-versatile music player for the terminal — archinstall-style
 arrow-key menus, an mpv engine, and a brain you can read: one Markdown
 memory file.
 
-**Version:** 1.0.0 · **Command:** `pix-media-player` · **License:** MIT
+**Version:** 1.0.1 · **Command:** `pix-media-player` · **License:** MIT
 
 ## The Privacy Promise
 

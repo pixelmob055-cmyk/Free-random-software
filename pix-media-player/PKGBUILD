@@ -1,47 +1,26 @@
 # Maintainer: pixel mob <pixelmob055@gmail.com>
 pkgname=pix-media-player
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc="A VLC-versatile CLI music player: archinstall-style menus, local files only (the privacy promise), fully modular, one readable Markdown memory file"
 arch=('any')
 url="https://github.com/pixelmob055-cmyk/Free-random-software"
 license=('MIT')
 depends=('python' 'mpv')
+# Only files sitting beside this PKGBUILD can be listed as sources:
+# makepkg looks up local sources by their plain filename in the
+# PKGBUILD's directory, so entries like "modules/mpv.py" fail with
+# "mpv.py was not found in the build directory and is not a URL".
+# The modules are therefore installed from the source tree in
+# package() below instead of being named as sources.
 source=("pix-media-player"
-        "LICENSE"
-        "modules/mpv.py"
-        "modules/ember.py"
-        "modules/crimson.py"
-        "modules/leaf.py"
-        "modules/sky.py"
-        "modules/grape.py"
-        "modules/rose.py"
-        "modules/mono.py"
-        "modules/sleep-timer.py"
-        "modules/keymap-default.py"
-        "modules/keymap-vim.py"
-        "modules/_template.py")
-sha256sums=('3c068464ffbe82d45861e898edd45f2585bea0f929b82bc328abe9f98e62899c'
-            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e'
-            '291ef40e86fbb100b8610dd08dfcb780c4767f2aa395b12706c17a88e5b7a12d'
-            'e037d13695249895d95d7665a9372afee817603141ea1f6c393c12cf45c66058'
-            '9c8249b1fcb76ba69369a72a24cbb3fb11b3954ad8a63b35db28bbd796957ac7'
-            '4e4df9848eb0c74d017f543e30eea576f8b3d6902dab654c793651facd4f46ff'
-            '3e4f2c9025444202db1a28d08145520d5ec4c0222b79b0e7f6001be08325aa33'
-            '7817ff04a612aaed3ea0573ecc265166e6ba870d61061d03f20d145bf60c4b6d'
-            '6b9c3c46c8cf235dfb7a6c26f616d7bac722e70d5abb136251b7f3b3fb23440b'
-            '930a2392862a998f5345f12cde6b17ab495adbaa666112bd45554d77778b72a7'
-            '01c6b8ab19f3dd4208596601e15756e7f074a6d7b66c92d91e527609812b02db'
-            '38a8ae833f178a77d1cad43612059d16f12979764f2bbf464c262147679b760a'
-            '48d257d55993e2891f4e064578a4511be3b6d7e5165038af892c99740d047e29'
-            '87dc002529b38c62e4906d1d10537bd18ea9b170e28d75e07cb671e53633e965')
+        "LICENSE")
+sha256sums=('938be44a68d879950642110b4ce4ac3fbb27ba56e6e3ae7775877270d7d40d71'
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "$srcdir/pix-media-player" "$pkgdir/usr/bin/pix-media-player"
   install -d "$pkgdir/usr/share/pix-media-player/modules"
-  for module in mpv.py ember.py crimson.py leaf.py sky.py grape.py rose.py \
-                mono.py sleep-timer.py keymap-default.py keymap-vim.py _template.py; do
-    install -Dm644 "$srcdir/$module" "$pkgdir/usr/share/pix-media-player/modules/$module"
-  done
+  install -m644 "$startdir/modules/"*.py "$pkgdir/usr/share/pix-media-player/modules/"
   install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

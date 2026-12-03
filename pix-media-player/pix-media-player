@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pix Media Player 1.0.0 — the slim engine.
+"""Pix Media Player 1.0.1 — the slim engine.
 
 A VLC-versatile music player for the terminal: archinstall-style
 arrow-key menus, local files only, fully modular, and a brain you can
@@ -20,8 +20,9 @@ import os
 import random
 import re
 import sys
+import time
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 DISPLAY_NAME = "Pix Media Player"
 
 PREFIX = "pix-media-player: "
@@ -31,6 +32,14 @@ MSG_NOT_FOUND = PREFIX + "that is not a file or folder on this computer"
 MSG_ROOT = PREFIX + "I will not run as root — I am a personal player"
 MSG_NO_TERMINAL = PREFIX + "I need a real terminal to open in"
 MSG_NO_ENGINE = PREFIX + "no playback engine module was found"
+
+# End-of-track safety (v1.0.1): end-detection stays disarmed until playback
+# is confirmed or this long has passed, a track ending faster than
+# FAST_END_SECONDS counts as a fast end, and this many fast ends in a row
+# trips the runaway brake instead of skipping forever.
+END_ARM_TIMEOUT = 3.0
+FAST_END_SECONDS = 2.0
+FAST_END_LIMIT = 3
 
 AUDIO_EXTS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav", ".aac", ".wma", ".aiff"}
 URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://")
@@ -561,6 +570,9 @@ class Player:
         self.played = set()
         self.last_pos = 0.0
         self.meta_cache = {}
+        self._play_started_at = None  # monotonic time the current track started
+        self._play_confirmed = False  # a real position has been seen for it
+        self._fast_ends = 0           # consecutive near-instant track ends
 
         self.extra_dir = extra_dir
         self.scan()
@@ -740,10 +752,10 @@ class Player:
             x = self._add(y, x, title, curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
             if meta.get("artist"):
                 x = self._add(y, x, " — " + meta["artist"], curses.color_pair(P_MUTED), w - 2)
-            pos = self.backend.position() if self.backend else None
+            pos = self._safe_position()
             if pos is not None:
                 self.last_pos = pos
-            dur = self.backend.duration() if self.backend else None
+            dur = self._safe_duration()
             mode = self.memory.get("time_display")
             if mode == "elapsed":
                 timetext = fmt_time(self.last_pos)
@@ -1001,9 +1013,12 @@ class Player:
             self.backend.set_volume(self.memory.get_int("volume"))
             self.backend.set_speed(self.memory.get_float("speed"))
         self.last_pos = float(start)
+        self._play_started_at = time.monotonic()
+        self._play_confirmed = False
         self._save_last()
 
     def _play_start_file(self, path):
+        self._fast_ends = 0
         if path in self.songs:
             self.queue = list(self.songs)
             self._play_queue_at(self.songs.index(path))
@@ -1012,11 +1027,33 @@ class Player:
             self._play_queue_at(0)
 
     def _activate_song(self, path):
+        self._fast_ends = 0
         self.queue = list(self.songs)
         self._play_queue_at(self.songs.index(path) if path in self.songs else 0)
 
     def _on_ended(self):
         if self.current is None:
+            return
+        # Runaway brake: a track that ends almost as soon as it starts
+        # probably never really played. A few of those in a row means
+        # something is wrong — stop skipping, stay on this track, and
+        # say so, naming the file.
+        if self._play_started_at is not None and \
+                (time.monotonic() - self._play_started_at) < FAST_END_SECONDS:
+            self._fast_ends += 1
+        else:
+            self._fast_ends = 0
+        if self._fast_ends >= FAST_END_LIMIT:
+            self._fast_ends = 0
+            if self.backend is not None:
+                try:
+                    self.backend.stop()
+                except Exception:
+                    pass
+            self.stopped = True
+            self.status = PREFIX + '"%s" would not play — skipping stopped' \
+                % os.path.basename(self.current)
+            self._save_last()
             return
         if self.memory.get("loop") == "one":
             self._play_queue_at(self.queue_index)
@@ -1052,16 +1089,36 @@ class Player:
     def _step_track(self, direction):
         if not self.queue or self.current is None:
             return
+        self._fast_ends = 0
         self._save_last()
         idx = (self.queue_index + direction) % len(self.queue)
         self._play_queue_at(idx)
+
+    def _safe_position(self):
+        """Backend position, or None when the backend cannot say right
+        now. A backend error means "unknown" — it must never crash the
+        player or be read as a finished track."""
+        if self.backend is None:
+            return None
+        try:
+            return self.backend.position()
+        except Exception:
+            return None
+
+    def _safe_duration(self):
+        if self.backend is None:
+            return None
+        try:
+            return self.backend.duration()
+        except Exception:
+            return None
 
     def do_pause(self):
         if self.current is None or self.backend is None:
             return
         self.backend.pause()
         self.paused = True
-        pos = self.backend.position()
+        pos = self._safe_position()
         if pos is not None:
             self.last_pos = pos
         self._save_last()
@@ -1093,7 +1150,7 @@ class Player:
             return
         pos = self.last_pos
         if self.backend is not None:
-            live = self.backend.position()
+            live = self._safe_position()
             if live is not None:
                 pos = live
         self.memory.last = {
@@ -1430,23 +1487,39 @@ class Player:
                     self._pins_key(token)
         except _QuitSignal:
             pass
+        except KeyboardInterrupt:
+            # Ctrl+C is a normal way to leave: exit quietly, no traceback.
+            pass
         finally:
             self._quit()
 
+    def _end_armed(self):
+        """End-detection stays disarmed until playback is confirmed (a
+        real position has been seen for this track) or a few seconds
+        have passed. A slow or silent backend — no answer at all — must
+        never make a track look finished."""
+        if self._play_confirmed:
+            return True
+        if self._play_started_at is None:
+            return True
+        return (time.monotonic() - self._play_started_at) >= END_ARM_TIMEOUT
+
     def _tick(self):
         if self.backend is not None and self.current is not None:
-            try:
-                if self.backend.poll() == "ended":
-                    self._on_ended()
-            except Exception:
-                pass
-            pos = None
-            try:
-                pos = self.backend.position()
-            except Exception:
-                pass
+            pos = self._safe_position()
             if pos is not None:
                 self.last_pos = pos
+                self._play_confirmed = True
+            # Only a backend's true end signal, seen while armed, may
+            # advance the queue. While disarmed the signal is not even
+            # consumed, so a genuine end during the grace period is
+            # still honored once detection arms.
+            if not self.stopped and self._end_armed():
+                try:
+                    if self.backend.poll() == "ended":
+                        self._on_ended()
+                except Exception:
+                    pass
         for callback in self.tick_callbacks:
             try:
                 callback(self.api)
@@ -1461,7 +1534,7 @@ class _QuitSignal(Exception):
 # ----------------------------------------------------------------------
 # Entry point.
 # ----------------------------------------------------------------------
-HELP_TEXT = """Pix Media Player 1.0.0 — a local-files-only music player for the terminal.
+HELP_TEXT = """Pix Media Player 1.0.1 — a local-files-only music player for the terminal.
 
 Usage:
   pix-media-player              open the player
@@ -1539,6 +1612,8 @@ def main(argv):
 
     try:
         curses.wrapper(_run)
+    except KeyboardInterrupt:
+        return 0
     except Exception:
         print(PREFIX + "something went wrong and I had to close — no music was harmed",
               file=sys.stderr)
@@ -1547,4 +1622,11 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except KeyboardInterrupt:
+        # Final safety net: Ctrl+C anywhere (even inside a backend's IPC
+        # wait) leaves quietly with the terminal restored — never a
+        # traceback. (KeyboardInterrupt is a BaseException, so the
+        # "except Exception" nets above would not have caught it.)
+        sys.exit(0)

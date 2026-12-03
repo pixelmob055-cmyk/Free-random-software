@@ -1,6 +1,6 @@
 # Pix Media Player — TEST-REPORT
 
-- **Project:** Pix Media Player 1.0.0
+- **Project:** Pix Media Player 1.0.0 (v1.0.1 fix section appended at the end)
 - **Built by:** Wren (opencode died mid-build; Wren took over, per pixel mob)
 - **Date:** Dec 3, 2026
 - **Machine:** Muse's build VM — Ubuntu, Python 3.12.3, **no mpv installed**
@@ -95,3 +95,101 @@ pkg-audit verdict on the PKGBUILD:
 > Question 3 (Does it do anything sneaky?): no danger signs found by
 > these checks — with the tool's own caveat that this does not prove
 > safety and reading the package yourself is still the real audit.
+
+## v1.0.1 — the runaway-skip fix (Dec 3, 2026)
+
+**Field report (pixel mob's laptop):** with v1.0.0 installed, the player
+sometimes cycled through songs uncontrollably. His videos showed tracks
+genuinely starting (`[playing]`, correct durations, position 0:00→0:01)
+and then being skipped after ~1 second, across mp3 and opus files; his
+screenshot showed a `KeyboardInterrupt` traceback out of the mpv
+module's IPC wait (he had to Ctrl+C to escape). A restart "kinda fixed
+it" — a timing-sensitive bug on the 2-core Celeron.
+
+**Root cause (found in the shipped code):** in `modules/mpv.py`,
+`_Ipc._handle` treated *every* mpv `end-file` event as a finished track:
+
+```python
+if msg.get("event") == "end-file":
+    self._ended = True
+```
+
+It ignored the event's `reason`. mpv fires `end-file` with reason
+`"stop"` whenever a `loadfile … replace` unloads the playing track —
+and `play()` always uses replace. So every track change planted a
+spurious "ended"; the next `_tick` consumed it, `_on_ended()` advanced
+again, that advance issued another replace → another `end-file(stop)`:
+a self-sustaining skip chain, ~one skip per tick + IPC round-trip.
+Second bug in the same story: `KeyboardInterrupt` is a `BaseException`,
+so none of the `except Exception` nets (`_tick`, `run()`, `main()`)
+caught it as it rose out of `_Ipc.command()`'s `time.sleep(0.01)` wait
+loop — hence the traceback, against the spec's no-tracebacks rule.
+
+**What changed:**
+
+- `modules/mpv.py` — `_handle` only counts `end-file` with reason
+  `"eof"` or `"error"` as a track ending; `"stop"`/`"quit"`/`"redirect"`
+  are ignored. `play()` drains any stale end signal before loading.
+  `position()`/`duration()` swallow IPC errors and answer `None`
+  ("unknown"), never raise.
+- `pix-media-player` (engine) —
+  - End-detection is *armed* only once playback is confirmed (a real
+    position seen for the track) or `END_ARM_TIMEOUT` (3 s) has passed;
+    while disarmed the end signal is not even consumed, so a genuine
+    end during the grace period is still honored once armed. "No
+    answer" never means "ended".
+  - Runaway brake: a track ending within `FAST_END_SECONDS` (2 s) of
+    starting counts as a fast end; `FAST_END_LIMIT` (3) in a row stops
+    the skipping, stays on the current track, and shows
+    `pix-media-player: "<name>" would not play — skipping stopped`.
+    Manual navigation resets the count.
+  - All backend position/duration reads go through `_safe_position()` /
+    `_safe_duration()` (the draw loop, pause, and last-session saving
+    previously called the backend unguarded).
+  - Ctrl+C: `KeyboardInterrupt` is caught in `Player.run()`, in
+    `main()` around `curses.wrapper`, and in the `__main__` guard —
+    quiet exit, terminal restored, exit code 0.
+- Version bumped to **1.0.1** everywhere (engine docstring, `VERSION`,
+  help text, README, PKGBUILD `pkgver=1.0.1`, `pkgrel=1`). PKGBUILD
+  sha256sums recomputed from the final files and machine-verified:
+  all 14 sums match the shipped bytes (only the engine and
+  `modules/mpv.py` changed).
+
+**Regression tests (run for real, same pty/stub method as v1.0.0;
+oracle = the memory file's Last session entry, rewritten on every
+track change):**
+
+| # | Test | Result | Evidence |
+| --- | --- | --- | --- |
+| R1 | Misbehaving backend (position/duration randomly return None, raise, or stall 0.6 s; poll never ends) | **PASS** | After 7 s the current track was still tone1 (`last file = …/tone1.wav`); clean exit 0, no traceback. |
+| R2 | Instant-end backend (poll reports "ended" every tick) | **PASS** | Player advanced tone1→tone2→tone3, then the brake tripped: it stayed on tone3 at +3 s and +6 s, and the pty stream shows the exact rendered line `pix-media-player: "tone3.wav" would not play — skipping stopped`. Clean exit 0. |
+| R3 | Normal backend, genuine end at ~2.6 s | **PASS** | Advanced exactly once to tone2, no brake message, clean exit 0. |
+| R4 | Ctrl+C while parked inside a backend position wait | **PASS** | SIGINT sent 2 s in: exit code 0, zero `Traceback`/`KeyboardInterrupt` text in the pty output. |
+| R5 | Shipped `_Ipc._handle` reason filtering (unit test of the real module) | **PASS** | `stop`/`quit`/`redirect` → not ended; `eof`/`error` → ended; `take_ended()` drains. |
+| R6 | v1.0.0 key checks re-run | **PASS** | `py_compile` clean on engine + all 12 modules; `-version` prints exactly `Pix Media Player 1.0.1`; privacy scan of engine + modules: zero hits; run as root → `pix-media-player: I will not run as root — I am a personal player`, exit 1; real build with no mpv → the exact mpv-missing line, exit 1. |
+
+Harness, stubs, and raw pty captures: `/tmp/pmp101/` on the build VM
+(`run_tests.py`, `stubs/{abuse,instant,normal,slow}.py`,
+`out-*.bin`). Still outstanding, as with v1.0.0: a live run against
+real mpv on pixel mob's laptop.
+
+**PKGBUILD fix (later the same day):** the v1.0.1 PKGBUILD as first
+written could not be built — running `makepkg -si` in the repo's
+`pix-media-player/` folder failed on the laptop with
+`ERROR: mpv.py was not found in the build directory and is not a URL`.
+makepkg looks up local sources by their plain filename in the
+PKGBUILD's own directory, so the twelve `modules/*.py` source entries
+never resolved (v1.0.0 was installed via `install.sh`, so this never
+surfaced). The PKGBUILD now lists only the two files that sit beside
+it as sources (`pix-media-player`, `LICENSE`, with matching
+sha256sums), and `package()` installs the modules from the source
+tree (`$startdir/modules/*.py`) into
+`/usr/share/pix-media-player/modules/`. The engine and module files
+are unchanged. Verification: `makepkg` is not available on the build
+VM, so makepkg's behaviour was simulated step by step — both sources
+resolve by plain filename with matching sha256sums, and a real run
+of the PKGBUILD's `package()` into a scratch root produced exactly
+the intended tree (engine at `usr/bin/pix-media-player` mode 755,
+all 12 modules and the LICENSE at mode 644, every file's sha256
+identical to its source). A confirming `makepkg -si` on the laptop
+is still the final proof.
