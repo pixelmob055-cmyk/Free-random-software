@@ -8,6 +8,16 @@ terminal-toys — a box of little terminal goodies.
     terminal-toys maze      the endless self-drawing maze
     terminal-toys fire      a cozy ASCII fire
     terminal-toys life      Conway's Game of Life
+    terminal-toys snake     the classic snake game, playable
+    terminal-toys donut     a spinning ASCII donut
+    terminal-toys bounce    a word bouncing around, DVD-style
+    terminal-toys snow      snow that piles up
+    terminal-toys rain      rain with little splashes
+    terminal-toys stars     a starfield warp
+    terminal-toys clock     a big friendly clock
+    terminal-toys plasma    demoscene plasma
+    terminal-toys aquarium  fish, bubbles, and seaweed
+    terminal-toys fortune   a random fortune
     terminal-toys list      show this list
 
 Every screen toy quits with Q or Ctrl+C.
@@ -17,16 +27,16 @@ Part of Free-Random-Software:
     https://github.com/pixelmob055-cmyk/Free-random-software
 Idea by pixel mob. Code by Wren. MIT license.
 """
-
 import argparse
 import math
 import random
 import sys
 import time
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
-TOYS = "pipes, matrix, rainbow, maze, fire, life"
+TOYS = ("pipes, matrix, rainbow, maze, fire, life, snake, donut, bounce, "
+        "snow, rain, stars, clock, plasma, aquarium, fortune")
 
 
 # ----------------------------------------------------------------------
@@ -317,6 +327,476 @@ def toy_life(stdscr):
 
 
 # ----------------------------------------------------------------------
+# snake — the classic game. Arrows or WASD. Eat, grow, don't bite yourself.
+# ----------------------------------------------------------------------
+
+def toy_snake(stdscr):
+    height, width = stage(stdscr)
+    stdscr.keypad(True)
+    while True:  # one round per loop; R starts another
+        height, width = stdscr.getmaxyx()
+        snake = [(height // 2, width // 2 - i) for i in range(5)]
+        direction = (0, 1)
+        pending = direction
+        food = (random.randrange(1, height - 1), random.randrange(1, width - 1))
+        score = 0
+        dead = False
+        while not dead:
+            key = stdscr.getch()
+            if key in (ord("q"), ord("Q"), 27):
+                return
+            moves = {
+                curses.KEY_UP: (-1, 0), curses.KEY_DOWN: (1, 0),
+                curses.KEY_LEFT: (0, -1), curses.KEY_RIGHT: (0, 1),
+                ord("w"): (-1, 0), ord("s"): (1, 0),
+                ord("a"): (0, -1), ord("d"): (0, 1),
+            }
+            if key in moves and moves[key] != (-direction[0], -direction[1]):
+                pending = moves[key]
+            direction = pending
+            head = (snake[0][0] + direction[0], snake[0][1] + direction[1])
+            if not (0 <= head[0] < height and 0 <= head[1] < width) or head in snake:
+                dead = True
+                break
+            snake.insert(0, head)
+            if head == food:
+                score += 1
+                while food in snake:
+                    food = (random.randrange(height), random.randrange(width))
+            else:
+                snake.pop()
+            stdscr.erase()
+            try:
+                stdscr.addstr(food[0], food[1], "◆", curses.color_pair(1) | curses.A_BOLD)
+                for (y, x) in snake:
+                    stdscr.addstr(y, x, "█", curses.color_pair(2) | curses.A_BOLD)
+                stdscr.addstr(0, 0, " Score: %d " % score, curses.color_pair(7))
+            except curses.error:
+                pass
+            stdscr.refresh()
+            time.sleep(0.11)
+        # Game over: wait for R (retry) or Q (quit).
+        msg = " GAME OVER — score %d — R to retry, Q to quit " % score
+        try:
+            stdscr.addstr(height // 2, max(0, (width - len(msg)) // 2), msg,
+                          curses.color_pair(3) | curses.A_BOLD)
+        except curses.error:
+            pass
+        stdscr.refresh()
+        while True:
+            key = stdscr.getch()
+            if key in (ord("q"), ord("Q"), 27):
+                return
+            if key in (ord("r"), ord("R")):
+                break
+            time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# donut — a spinning ASCII donut (the famous torus, our own renderer)
+# ----------------------------------------------------------------------
+
+DONUT_CHARS = ".,-~:;=!*#$@"
+
+
+def toy_donut(stdscr):
+    height, width = stage(stdscr)
+    angle_a = 0.0
+    angle_b = 0.0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        cos_a, sin_a = math.cos(angle_a), math.sin(angle_a)
+        cos_b, sin_b = math.cos(angle_b), math.sin(angle_b)
+        zbuf = [[0.0] * width for _ in range(height)]
+        out = [[" "] * width for _ in range(height)]
+        scale = min(width, height * 2) * 0.55
+        for theta_i in range(0, 628, 12):
+            theta = theta_i / 100.0
+            cos_t, sin_t = math.cos(theta), math.sin(theta)
+            ring_x = 2.0 + cos_t          # R2=2, R1=1
+            ring_y = sin_t
+            for phi_i in range(0, 628, 6):
+                phi = phi_i / 100.0
+                cos_p, sin_p = math.cos(phi), math.sin(phi)
+                # Torus point and its surface normal.
+                x = ring_x * cos_p
+                y = ring_x * sin_p
+                z = ring_y
+                nx, ny, nz = cos_t * cos_p, cos_t * sin_p, sin_t
+                # Rotate around X (angle A), then around Z (angle B).
+                y, z = y * cos_a - z * sin_a, y * sin_a + z * cos_a
+                ny, nz = ny * cos_a - nz * sin_a, ny * sin_a + nz * cos_a
+                x, y = x * cos_b - y * sin_b, x * sin_b + y * cos_b
+                nx, ny = nx * cos_b - ny * sin_b, nx * sin_b + ny * cos_b
+                depth = 1.0 / (z + 5.0)
+                sx = int(width / 2 + scale * depth * x * 1.6)
+                sy = int(height / 2 - scale * depth * y * 0.8)
+                if 0 <= sx < width and 0 <= sy < height and depth > zbuf[sy][sx]:
+                    zbuf[sy][sx] = depth
+                    light = nx * 0.0 + ny * 0.7071 + nz * -0.7071
+                    idx = int(max(0.0, light) * (len(DONUT_CHARS) - 1) + 0.5)
+                    out[sy][sx] = DONUT_CHARS[idx]
+        stdscr.erase()
+        for y in range(height):
+            line = "".join(out[y]).rstrip()
+            if line:
+                try:
+                    stdscr.addstr(y, 0, line, curses.color_pair(7))
+                except curses.error:
+                    pass
+        stdscr.refresh()
+        angle_a += 0.045
+        angle_b += 0.025
+        time.sleep(0.03)
+
+
+# ----------------------------------------------------------------------
+# bounce — a word bouncing around the terminal, DVD-style
+# (the Bouncing Logo's little cousin)
+# ----------------------------------------------------------------------
+
+def toy_bounce(stdscr, word="terminal-toys"):
+    height, width = stage(stdscr)
+    x, y = 3.0, 3.0
+    dx, dy = 0.55, 0.32
+    color = 1
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        x += dx
+        y += dy
+        hit_x = hit_y = False
+        if x <= 0 or x + len(word) >= width:
+            dx = -dx
+            x = min(max(0.0, x), max(0.0, width - len(word)))
+            hit_x = True
+        if y <= 0 or y >= height - 1:
+            dy = -dy
+            y = min(max(0.0, y), max(0.0, height - 1))
+            hit_y = True
+        if hit_x or hit_y:
+            color = color % 7 + 1
+        stdscr.erase()
+        try:
+            stdscr.addstr(int(y), int(x), word,
+                          curses.color_pair(color) | curses.A_BOLD)
+            if hit_x and hit_y:
+                msg = "PERFECT CORNER!"
+                stdscr.addstr(height // 2, max(0, (width - len(msg)) // 2), msg,
+                              curses.color_pair(7) | curses.A_BOLD)
+        except curses.error:
+            pass
+        stdscr.refresh()
+        time.sleep(0.03)
+
+
+# ----------------------------------------------------------------------
+# snow — snowflakes that drift down and pile up at the bottom
+# ----------------------------------------------------------------------
+
+def toy_snow(stdscr):
+    height, width = stage(stdscr)
+    piles = [0] * width
+    flakes = [
+        [random.uniform(0, width), random.uniform(0, height),
+         random.uniform(0.4, 1.1), random.uniform(0, 6.28), random.choice(".*+")]
+        for _ in range(max(10, width // 2))
+    ]
+    t = 0.0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        if len(piles) != width:
+            piles = [0] * width
+        t += 0.05
+        stdscr.erase()
+        for flake in flakes:
+            fx, fy, speed, phase, ch = flake
+            fy += speed * 0.35
+            fx += math.sin(t + phase) * 0.25
+            col = int(fx) % width
+            ground = height - 1 - piles[col]
+            if fy >= ground:
+                if piles[col] < height // 3:
+                    piles[col] += 1
+                fy = 0.0
+                fx = random.uniform(0, width)
+            flake[0], flake[1] = fx, fy
+            try:
+                stdscr.addstr(int(fy), col, ch, curses.color_pair(7))
+            except curses.error:
+                pass
+        for col in range(width):
+            for level in range(piles[col]):
+                try:
+                    stdscr.addstr(height - 1 - level, col, "█", curses.color_pair(7))
+                except curses.error:
+                    pass
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# rain — fast rain with little splashes at the ground
+# ----------------------------------------------------------------------
+
+def toy_rain(stdscr):
+    height, width = stage(stdscr)
+    drops = [
+        [random.uniform(0, width), random.uniform(0, height), random.uniform(1.2, 2.2)]
+        for _ in range(max(10, width // 2))
+    ]
+    splashes = []  # (x, ttl)
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        stdscr.erase()
+        for drop in drops:
+            drop[1] += drop[2]
+            drop[0] += drop[2] * 0.18
+            if drop[1] >= height - 1:
+                splashes.append([int(drop[0]) % width, 2])
+                drop[0] = random.uniform(0, width)
+                drop[1] = random.uniform(-4, 0)
+            try:
+                stdscr.addstr(int(drop[1]), int(drop[0]) % width, "│", curses.color_pair(6))
+            except curses.error:
+                pass
+        alive = []
+        for sx, ttl in splashes:
+            if ttl > 0:
+                try:
+                    stdscr.addstr(height - 1, sx, "·", curses.color_pair(6) | curses.A_BOLD)
+                except curses.error:
+                    pass
+                alive.append([sx, ttl - 1])
+        splashes = alive
+        stdscr.refresh()
+        time.sleep(0.04)
+
+
+# ----------------------------------------------------------------------
+# stars — a starfield warp, flying toward you
+# ----------------------------------------------------------------------
+
+def toy_stars(stdscr):
+    height, width = stage(stdscr)
+    stars = [
+        [random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(0.1, 1.0)]
+        for _ in range(90)
+    ]
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        stdscr.erase()
+        for star in stars:
+            star[2] -= 0.008
+            if star[2] <= 0.05:
+                star[0] = random.uniform(-1, 1)
+                star[1] = random.uniform(-1, 1)
+                star[2] = 1.0
+            sx = int(width / 2 + (star[0] / star[2]) * width * 0.35)
+            sy = int(height / 2 + (star[1] / star[2]) * height * 0.35)
+            if 0 <= sx < width and 0 <= sy < height:
+                z = star[2]
+                ch = "." if z > 0.7 else ("+" if z > 0.35 else "*")
+                attr = curses.color_pair(7) | (curses.A_BOLD if z <= 0.35 else 0)
+                try:
+                    stdscr.addstr(sy, sx, ch, attr)
+                except curses.error:
+                    pass
+        stdscr.refresh()
+        time.sleep(0.03)
+
+
+# ----------------------------------------------------------------------
+# clock — a big friendly clock
+# ----------------------------------------------------------------------
+
+DIGITS = {
+    "0": ["███", "█ █", "█ █", "█ █", "███"],
+    "1": [" █ ", "██ ", " █ ", " █ ", "███"],
+    "2": ["███", "  █", "███", "█  ", "███"],
+    "3": ["███", "  █", "███", "  █", "███"],
+    "4": ["█ █", "█ █", "███", "  █", "  █"],
+    "5": ["███", "█  ", "███", "  █", "███"],
+    "6": ["███", "█  ", "███", "█ █", "███"],
+    "7": ["███", "  █", "  █", "  █", "  █"],
+    "8": ["███", "█ █", "███", "█ █", "███"],
+    "9": ["███", "█ █", "███", "  █", "███"],
+    ":": [" ", "█", " ", "█", " "],
+    " ": ["  ", "  ", "  ", "  ", "  "],
+}
+
+
+def big_text(text):
+    rows = ["", "", "", "", ""]
+    for ch in text:
+        glyph = DIGITS.get(ch, DIGITS[" "])
+        for i in range(5):
+            rows[i] += glyph[i] + " "
+    return rows
+
+
+def toy_clock(stdscr):
+    height, width = stage(stdscr)
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        now = time.strftime("%H:%M:%S")
+        rows = big_text(now)
+        top = max(0, height // 2 - 3)
+        stdscr.erase()
+        for i, row in enumerate(rows):
+            try:
+                stdscr.addstr(top + i, max(0, (width - len(row)) // 2), row,
+                              curses.color_pair(6) | curses.A_BOLD)
+            except curses.error:
+                pass
+        date = time.strftime("%A, %B %d, %Y")
+        try:
+            stdscr.addstr(top + 6, max(0, (width - len(date)) // 2), date,
+                          curses.color_pair(7))
+        except curses.error:
+            pass
+        stdscr.refresh()
+        time.sleep(0.2)
+
+
+# ----------------------------------------------------------------------
+# plasma — demoscene plasma, rolling color waves
+# ----------------------------------------------------------------------
+
+PLASMA_CHARS = " .:-=+*#%@"
+
+
+def toy_plasma(stdscr):
+    height, width = stage(stdscr)
+    t = 0.0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        t += 0.11
+        stdscr.erase()
+        for y in range(height):
+            for x in range(width):
+                v = (math.sin(x * 0.22 + t)
+                     + math.sin(y * 0.31 + t * 1.4)
+                     + math.sin((x + y) * 0.14 + t * 0.7)
+                     + math.sin(math.hypot(x - width / 2, (y - height / 2) * 2) * 0.25 - t))
+                idx = int((v + 4) / 8 * (len(PLASMA_CHARS) - 1) + 0.5)
+                idx = min(len(PLASMA_CHARS) - 1, max(0, idx))
+                if idx == 0:
+                    continue
+                pair = [4, 5, 1, 3, 2, 6][idx % 6]
+                attr = curses.color_pair(pair) | (curses.A_BOLD if idx > 6 else 0)
+                try:
+                    stdscr.addstr(y, x, PLASMA_CHARS[idx], attr)
+                except curses.error:
+                    pass
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# aquarium — fish, bubbles, and seaweed
+# ----------------------------------------------------------------------
+
+FISH_R = ["><>", "><((>"]
+FISH_L = ["<><", "<))><"]
+
+
+def toy_aquarium(stdscr):
+    height, width = stage(stdscr)
+    fish = []
+    for i in range(6):
+        right = i % 2 == 0
+        sprite = random.choice(FISH_R if right else FISH_L)
+        fish.append({
+            "x": random.uniform(0, width), "y": random.randrange(2, max(3, height - 4)),
+            "speed": random.uniform(0.25, 0.6) * (1 if right else -1),
+            "sprite": sprite, "color": random.randint(1, 7),
+        })
+    weeds = sorted(random.sample(range(max(1, width)), min(7, max(1, width // 10))))
+    bubbles = []  # [x, y, speed]
+    t = 0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        t += 1
+        stdscr.erase()
+        # Sand and seaweed.
+        for x in range(width):
+            try:
+                stdscr.addstr(height - 1, x, ".", curses.color_pair(3))
+            except curses.error:
+                pass
+        for wx in weeds:
+            for level in range(4):
+                ch = "(" if (level + t // 6) % 2 == 0 else ")"
+                try:
+                    stdscr.addstr(height - 2 - level, wx, ch, curses.color_pair(2))
+                except curses.error:
+                    pass
+        # Fish.
+        for f in fish:
+            f["x"] += f["speed"]
+            if f["x"] > width + 6:
+                f["x"] = -6.0
+            if f["x"] < -6:
+                f["x"] = float(width + 6)
+            if random.random() < 0.02:
+                bubbles.append([f["x"] + len(f["sprite"]), float(f["y"]), 0.3])
+            try:
+                stdscr.addstr(f["y"], int(f["x"]), f["sprite"],
+                              curses.color_pair(f["color"]) | curses.A_BOLD)
+            except curses.error:
+                pass
+        # Bubbles rise and wobble.
+        alive = []
+        for b in bubbles:
+            b[1] -= b[2]
+            b[0] += math.sin(t * 0.4 + b[1]) * 0.2
+            if b[1] > 0:
+                alive.append(b)
+                try:
+                    stdscr.addstr(int(b[1]), int(b[0]), "o", curses.color_pair(6))
+                except curses.error:
+                    pass
+        bubbles = alive
+        stdscr.refresh()
+        time.sleep(0.06)
+
+
+# ----------------------------------------------------------------------
+# fortune — a random fortune (not a screen toy, like rainbow)
+# ----------------------------------------------------------------------
+
+FORTUNES = [
+    "A clean terminal is a happy terminal.",
+    "The bug you are looking for is on the line you skipped.",
+    "Save early. Save often. Commit like you mean it.",
+    "Your next compile will work on the first try. (No promises.)",
+    "A watched build never finishes.",
+    "Somewhere, a semicolon is missing. It believes in you.",
+    "The corner hit is rare, but so are you. Keep bouncing.",
+    "RTFM: Read The Friendly Manual.",
+    "You will meet a mysterious stranger. It is a man page.",
+    "Backup your files. Future you says thanks.",
+    "The answer is in the error message. Read it twice.",
+    "Small scripts, big powers.",
+    "Today is a good day to delete old downloads.",
+    "May your pipes be colorful and your checksums match.",
+    "An untested backup is just a rumor.",
+    "The maze draws itself. You just have to watch.",
+    "Luck favors the one who reads the PKGBUILD.",
+    "Your keyboard will outlive three laptops. Treat it kindly.",
+    "A fortune a day keeps the segfaults away. (Unverified.)",
+    "Everything is a file. Even this fortune, in a way.",
+    "The best feature is the one you actually finish.",
+    "Ship it on a random Tuesday.",
+]
+
+
+def toy_fortune():
+    print(random.choice(FORTUNES))
+    return 0
+
+
+# ----------------------------------------------------------------------
 # The toy box lid: argument handling
 # ----------------------------------------------------------------------
 
@@ -326,6 +806,14 @@ SCREEN_TOYS = {
     "maze": toy_maze,
     "fire": toy_fire,
     "life": toy_life,
+    "snake": toy_snake,
+    "donut": toy_donut,
+    "snow": toy_snow,
+    "rain": toy_rain,
+    "stars": toy_stars,
+    "clock": toy_clock,
+    "plasma": toy_plasma,
+    "aquarium": toy_aquarium,
 }
 
 
@@ -349,10 +837,29 @@ def main():
         print("  maze      the endless self-drawing maze")
         print("  fire      a cozy ASCII fire")
         print("  life      Conway's Game of Life")
+        print("  snake     the classic snake game, playable")
+        print("  donut     a spinning ASCII donut")
+        print("  bounce    a word bouncing around, DVD-style")
+        print("  snow      snow that piles up")
+        print("  rain      rain with little splashes")
+        print("  stars     a starfield warp")
+        print("  clock     a big friendly clock")
+        print("  plasma    demoscene plasma")
+        print("  aquarium  fish, bubbles, and seaweed")
+        print("  fortune   a random fortune")
         print("Screen toys quit with Q or Ctrl+C.")
         return 0
     if args.toy == "rainbow":
         return toy_rainbow(args.words)
+    if args.toy == "fortune":
+        return toy_fortune()
+    if args.toy == "bounce":
+        word = " ".join(args.words) if args.words else "terminal-toys"
+        try:
+            curses.wrapper(lambda s: toy_bounce(s, word))
+        except KeyboardInterrupt:
+            pass
+        return 0
     if args.toy in SCREEN_TOYS:
         try:
             curses.wrapper(SCREEN_TOYS[args.toy])

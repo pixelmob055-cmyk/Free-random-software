@@ -14,11 +14,24 @@ terminal-toys rainbow   paint text in a rolling rainbow
 terminal-toys maze      the endless self-drawing maze
 terminal-toys fire      a cozy ASCII fire
 terminal-toys life      Conway's Game of Life
+terminal-toys snake     the classic snake game, playable
+terminal-toys donut     a spinning ASCII donut
+terminal-toys bounce    a word bouncing around, DVD-style
+terminal-toys snow      snow that piles up
+terminal-toys rain      rain with little splashes
+terminal-toys stars     a starfield warp
+terminal-toys clock     a big friendly clock
+terminal-toys plasma    demoscene plasma
+terminal-toys aquarium  fish, bubbles, and seaweed
+terminal-toys fortune   a random fortune
 terminal-toys list      show the toy list
 ```
 
 Every screen toy quits with **Q** or **Ctrl+C**. In `life`, **R**
-plants a fresh world.
+plants a fresh world. In `snake`, steer with the arrow keys or WASD.
+`bounce` takes your own word: `terminal-toys bounce hello`.
+And a fortune tastes better in rainbow:
+`terminal-toys fortune | terminal-toys rainbow`.
 
 The rainbow toy takes words directly:
 

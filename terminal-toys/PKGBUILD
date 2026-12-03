@@ -1,15 +1,15 @@
 # Maintainer: pixel mob <pixelmob055@gmail.com>
 pkgname=terminal-toys
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
-pkgdesc="A box of little terminal goodies: pipes, matrix rain, rainbow text, maze, fire, life"
+pkgdesc="A box of little terminal goodies: pipes, matrix, rainbow, maze, fire, life, snake, donut, and more"
 arch=('any')
 url="https://github.com/pixelmob055-cmyk/Free-random-software"
 license=('MIT')
 depends=('python')
 source=("terminal-toys.py"
         "LICENSE")
-sha256sums=('3965c44adb075b4b338ce6af6c47e1bd4c0c42a8bc26276021a3e5ddeafbbb89'
+sha256sums=('550eeb5841c80c278e92011687d92358b16ef0d844dd7370841db3b206bb07d2'
             'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
