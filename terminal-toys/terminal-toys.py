@@ -28,6 +28,7 @@ terminal-toys — a box of little terminal goodies.
     terminal-toys spiral    a hypnotic spiral
     terminal-toys tron      light cycles racing on their own
     terminal-toys dna       a double helix
+    terminal-toys fast-fetch your text, fastfetch-style (--color, --rainbow)
     terminal-toys list      show this list
 
 Every screen toy quits with Q or Ctrl+C.
@@ -43,11 +44,12 @@ import random
 import sys
 import time
 
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 
 TOYS = ("pipes, matrix, rainbow, maze, fire, life, snake, donut, bounce, "
         "snow, rain, stars, clock, plasma, aquarium, fortune, breakout, "
-        "fireworks, wave, hack, banner, lava, orbit, spiral, tron, dna")
+        "fireworks, wave, hack, banner, lava, orbit, spiral, tron, dna, "
+        "fast-fetch")
 
 
 # ----------------------------------------------------------------------
@@ -808,6 +810,54 @@ def toy_fortune():
 
 
 # ----------------------------------------------------------------------
+# fast-fetch — show off any text, fastfetch-style (not a screen toy:
+# it prints once and leaves, just like the real fastfetch)
+# ----------------------------------------------------------------------
+
+FAST_FETCH_ART = [
+    "█████",
+    "█   █",
+    "█████",
+    "█    ",
+    "█    ",
+]
+FAST_FETCH_COLORS = {
+    "red": 196, "green": 46, "yellow": 226, "blue": 21,
+    "magenta": 201, "cyan": 51, "white": 15,
+}
+
+
+def _ansi256(code, text):
+    return "\033[38;5;%dm%s\033[0m" % (code, text)
+
+
+def toy_fast_fetch(words, color, rainbow_mode):
+    if color is not None and color not in FAST_FETCH_COLORS:
+        print("terminal-toys: unknown color '%s' (try red, green, yellow, "
+              "blue, magenta, cyan, white)" % color)
+        return 1
+    text = " ".join(words) if words else "terminal-toys"
+    lines = text.split("\\n")
+    art_code = FAST_FETCH_COLORS[color] if color else FAST_FETCH_COLORS["cyan"]
+    right = []
+    for i, line in enumerate(lines):
+        right.append(line)
+        if i == 0:
+            right.append("─" * max(3, len(line)))
+    palette = [196, 46, 226, 21, 201, 51]
+    for row in range(max(len(FAST_FETCH_ART), len(right))):
+        art = FAST_FETCH_ART[row] if row < len(FAST_FETCH_ART) else "     "
+        cell = right[row] if row < len(right) else ""
+        if cell:
+            if rainbow_mode and row != 1:
+                cell = _ansi256(palette[row % len(palette)], cell)
+            elif color:
+                cell = _ansi256(FAST_FETCH_COLORS[color], cell)
+        print("%s   %s" % (_ansi256(art_code, art), cell))
+    return 0
+
+
+# ----------------------------------------------------------------------
 # breakout — paddle, ball, bricks. Arrows or A/D. A real little game.
 # ----------------------------------------------------------------------
 
@@ -1377,6 +1427,27 @@ SCREEN_TOYS = {
 
 
 def main():
+    # fast-fetch's --color/--rainbow are pulled out by hand first:
+    # argparse trips over flags sitting between the toy and its words.
+    ff_color = None
+    ff_rainbow = False
+    cleaned = []
+    raw = sys.argv[1:]
+    i = 0
+    while i < len(raw):
+        arg = raw[i]
+        if arg == "--color" and i + 1 < len(raw):
+            ff_color = raw[i + 1]
+            i += 2
+        elif arg.startswith("--color="):
+            ff_color = arg.split("=", 1)[1]
+            i += 1
+        elif arg == "--rainbow":
+            ff_rainbow = True
+            i += 1
+        else:
+            cleaned.append(arg)
+            i += 1
     parser = argparse.ArgumentParser(
         prog="terminal-toys",
         description="A box of little terminal goodies: " + TOYS + ".",
@@ -1386,7 +1457,7 @@ def main():
     parser.add_argument("words", nargs="*", help="text for the rainbow toy")
     parser.add_argument("-version", action="version",
                         version=f"terminal-toys {VERSION}")
-    args = parser.parse_args()
+    args = parser.parse_args(cleaned)
 
     if args.toy == "list":
         print("terminal-toys — pick a toy:")
@@ -1416,12 +1487,15 @@ def main():
         print("  spiral    a hypnotic spiral")
         print("  tron      light cycles racing on their own")
         print("  dna       a double helix")
+        print("  fast-fetch  your text, fastfetch-style (--color NAME, --rainbow)")
         print("Screen toys quit with Q or Ctrl+C (hack quits with Esc).")
         return 0
     if args.toy == "rainbow":
         return toy_rainbow(args.words)
     if args.toy == "fortune":
         return toy_fortune()
+    if args.toy == "fast-fetch":
+        return toy_fast_fetch(args.words, ff_color, ff_rainbow)
     if args.toy == "bounce":
         word = " ".join(args.words) if args.words else "terminal-toys"
         try:

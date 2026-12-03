@@ -48,8 +48,15 @@ terminal-toys orbit     a little solar system
 terminal-toys spiral    a hypnotic spiral
 terminal-toys tron      light cycles racing on their own
 terminal-toys dna       a double helix
+terminal-toys fast-fetch your text, fastfetch-style
 terminal-toys list      show the toy list
 ```
+
+For fast-fetch, the color options go anywhere:
+`terminal-toys fast-fetch --color magenta hello laptop`, or add
+`--rainbow` to give every line its own color. Write `\n` in the text
+to start a new line. Colors: red, green, yellow, blue, magenta,
+cyan, white.
 
 Every screen toy quits with **Q** or **Ctrl+C** (`hack` quits with
 **Esc**, so Q can type). In `life`, **R** plants a fresh world. In
