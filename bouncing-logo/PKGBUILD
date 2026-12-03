@@ -1,18 +1,21 @@
 # Maintainer: pixel mob <pixelmob055@gmail.com>
 pkgname=bouncing-logo
 pkgver=1.0.0
-pkgrel=1
+pkgrel=2
 pkgdesc="A logo that bounces around a window, DVD-style"
 arch=('any')
 url="https://github.com/pixelmob055-cmyk/Free-random-software"
 license=('MIT')
 depends=('python' 'tk')
 source=("bouncing-logo.py"
+        "logo.png"
         "LICENSE")
 sha256sums=('307ab36d5bb76374fd03d175d812a2477e063d51038cfe5b8d8a466ab8149b8b'
+            '41a9dd101f994f6773beb86ffe9121ff0ee347aabf9d3097cc3bcd2e897014d1'
             'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "bouncing-logo.py" "$pkgdir/usr/bin/bouncing-logo"
+  install -Dm644 "logo.png" "$pkgdir/usr/share/bouncing-logo/logo.png"
   install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

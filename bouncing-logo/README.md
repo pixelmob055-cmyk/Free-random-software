@@ -4,7 +4,7 @@ A real Linux program, not a web page: a logo bounces around a window,
 DVD-style, changes color when it hits a wall, and celebrates when it
 hits the exact corner.
 
-**Art:** by pixel mob. **Code:** written by Wren.
+**Art:** by pixel mob — his glitch **P**, included in the package as `logo.png`. **Code:** written by Wren.
 
 ## Run it
 
@@ -25,9 +25,9 @@ bouncing-logo --image mylogo.png  # bounce your own picture
 bouncing-logo --speed 8           # faster
 ```
 
-Without a `logo.png` nearby it bounces a built-in pixel **P**. Drop a
-`logo.png` next to where you run it (or in `/usr/share/bouncing-logo/`)
-and it bounces that instead.
+The package comes with pixel mob's glitch **P** as its logo. If you run
+it in a folder that has a different `logo.png`, it bounces that one
+instead — and with no logo anywhere, it bounces a built-in pixel **P**.
 
 ## Install it (Arch Linux)
 
