@@ -69,7 +69,7 @@
       <li>Unzip it. Inside is everything: the program, its PKGBUILD, the license, and an INSTALL.txt.</li>
       <li>To install on Arch, open a terminal in that folder and run <code>makepkg -si</code> — the INSTALL.txt walks you through it.</li>
     </ol>
-    <p class="note">Coming later: ready-built packages you can open with a click. For now the zip skips the git clone step, and every file is right there for you to audit first — that's the house rule.</p>
+    <p class="note">Want it even easier? Every card also has a <b>Download package</b> button — a ready-built Arch package (.pkg.tar.zst). Open it with your package installer, or run <code>pacman -U</code> on it. And every file is right there for you to audit first — that's the house rule.</p>
   </div>
 
   <div class="controls">
@@ -105,63 +105,83 @@ var PROJECTS = [
   desc:"A Minecraft addon maker that runs in your web browser. Make weapons, items, and food, paint a 16×16 icon, download a real .mcaddon.",
   files:[]},
  {name:"Bouncing Logo", slug:"bouncing-logo", ver:"1.1.0", cat:"fun",
+  pkg:"bouncing-logo-1.1.0-1-any.pkg.tar.zst",
   desc:"A logo that bounces around a window, DVD-style. The glitch P is the factory default, and it's customizable.",
   files:["bouncing-logo.py","PKGBUILD","README.md","LICENSE","logo.png"]},
  {name:"terminal-toys", slug:"terminal-toys", ver:"1.3.1", cat:"fun",
+  pkg:"terminal-toys-1.3.0-1-any.pkg.tar.zst",
   desc:"A box of terminal goodies: pipes, matrix rain, rainbow text, maze, fire, the Game of Life, playable snake and breakout, a spinning donut, fireworks, snow, rain, a starfield, a big clock, plasma, an aquarium, a lava lamp, fortunes, and more.",
   files:["terminal-toys.py","PKGBUILD","README.md","LICENSE"]},
  {name:"chess-clock", slug:"chess-clock", ver:"1.0.0", cat:"fun",
+  pkg:"chess-clock-1.0.0-1-any.pkg.tar.zst",
   desc:"A chess clock in your terminal — SPACE slaps the clock, flag falls at zero.",
   files:["chess-clock.py","PKGBUILD","README.md","LICENSE"]},
  {name:"pkg-forensics", slug:"pkg-forensics", ver:"1.0.0", cat:"tools",
+  pkg:"pkg-forensics-1.0.0-1-any.pkg.tar.zst",
   desc:"A small detective for Arch package build files. Run it on a PKGBUILD before you build, and it checks where the downloads come from, whether they're sealed, and whether anything looks sneaky.",
   files:["pkg-forensics.py","PKGBUILD","README.md","LICENSE","logo.png"]},
  {name:"pomodoro", slug:"pomodoro", ver:"1.0.0", cat:"tools",
+  pkg:"pomodoro-1.0.0-1-any.pkg.tar.zst",
   desc:"A tiny focus timer for the terminal.",
   files:["pomodoro.py","PKGBUILD","README.md","LICENSE"]},
  {name:"passgen", slug:"passgen", ver:"1.0.0", cat:"tools",
+  pkg:"passgen-1.0.0-1-any.pkg.tar.zst",
   desc:"Make passwords, passphrases, and PINs — offline, with real randomness.",
   files:["passgen.py","PKGBUILD","README.md","LICENSE"]},
  {name:"notebox", slug:"notebox", ver:"1.0.0", cat:"tools",
+  pkg:"notebox-1.0.0-1-any.pkg.tar.zst",
   desc:"A shoebox for little notes, kept in one plain text file.",
   files:["notebox.py","PKGBUILD","README.md","LICENSE"]},
  {name:"disk-detective", slug:"disk-detective", ver:"1.0.0", cat:"tools",
+  pkg:"disk-detective-1.0.0-1-any.pkg.tar.zst",
   desc:"Find where your disk space went.",
   files:["disk-detective.py","PKGBUILD","README.md","LICENSE"]},
  {name:"file-renamer", slug:"file-renamer", ver:"1.0.0", cat:"tools",
+  pkg:"file-renamer-1.0.0-1-any.pkg.tar.zst",
   desc:"Rename a pile of files with one pattern, safely — dry run first.",
   files:["file-renamer.py","PKGBUILD","README.md","LICENSE"]},
  {name:"text-tools", slug:"text-tools", ver:"1.0.0", cat:"tools",
+  pkg:"text-tools-1.0.0-1-any.pkg.tar.zst",
   desc:"A pocket knife for text: count, sort, uniq, reverse, and more.",
   files:["text-tools.py","PKGBUILD","README.md","LICENSE"]},
  {name:"sys-snapshot", slug:"sys-snapshot", ver:"1.0.0", cat:"tools",
+  pkg:"sys-snapshot-1.0.0-1-any.pkg.tar.zst",
   desc:"Your machine on one screen, in plain words.",
   files:["sys-snapshot.py","PKGBUILD","README.md","LICENSE"]},
  {name:"dice-roller", slug:"dice-roller", ver:"1.0.0", cat:"tools",
+  pkg:"dice-roller-1.0.0-1-any.pkg.tar.zst",
   desc:"Roll tabletop dice without finding the physical ones.",
   files:["dice-roller.py","PKGBUILD","README.md","LICENSE"]},
  {name:"morse", slug:"morse", ver:"1.0.0", cat:"tools",
+  pkg:"morse-1.0.0-1-any.pkg.tar.zst",
   desc:"Talk in dots and dashes, both directions.",
   files:["morse.py","PKGBUILD","README.md","LICENSE"]},
  {name:"snapdir", slug:"snapdir", ver:"1.0.0", cat:"tools",
+  pkg:"snapdir-1.0.0-1-any.pkg.tar.zst",
   desc:"Take a timestamped snapshot of a folder before you break it.",
   files:["snapdir.py","PKGBUILD","README.md","LICENSE"]},
  {name:"syntax-check", slug:"syntax-check", ver:"1.0.0", cat:"dev",
+  pkg:"syntax-check-1.0.0-1-any.pkg.tar.zst",
   desc:"Check syntax for Python, JSON, bash, JavaScript, C, Lua, and fish files — using each language's own tool.",
   files:["syntax-check.py","PKGBUILD","README.md","LICENSE"]},
  {name:"indent-fix", slug:"indent-fix", ver:"1.0.0", cat:"dev",
+  pkg:"indent-fix-1.0.0-1-any.pkg.tar.zst",
   desc:"A careful formatter: whitespace only, dry run first.",
   files:["indent-fix.py","PKGBUILD","README.md","LICENSE"]},
  {name:"jsonfmt", slug:"jsonfmt", ver:"1.0.0", cat:"dev",
+  pkg:"jsonfmt-1.0.0-1-any.pkg.tar.zst",
   desc:"Pretty-print, sort, and minify JSON.",
   files:["jsonfmt.py","PKGBUILD","README.md","LICENSE"]},
  {name:"todo-scan", slug:"todo-scan", ver:"1.0.0", cat:"dev",
+  pkg:"todo-scan-1.0.0-1-any.pkg.tar.zst",
   desc:"Find every TODO, FIXME, HACK, and NOTE you left in a project.",
   files:["todo-scan.py","PKGBUILD","README.md","LICENSE"]},
  {name:"linecount", slug:"linecount", ver:"1.0.0", cat:"dev",
+  pkg:"linecount-1.0.0-1-any.pkg.tar.zst",
   desc:"Count code, comment, and blank lines per language.",
   files:["linecount.py","PKGBUILD","README.md","LICENSE"]},
  {name:"env-check", slug:"env-check", ver:"1.0.0", cat:"dev",
+  pkg:"env-check-1.0.0-1-any.pkg.tar.zst",
   desc:"What dev tools live on this machine, and which versions.",
   files:["env-check.py","PKGBUILD","README.md","LICENSE"]}
 ];
@@ -285,6 +305,14 @@ PROJECTS.forEach(function(p){
     dl.className = "dl"; dl.textContent = "Download .zip";
     dl.addEventListener("click", function(){ downloadProject(p, dl, status); });
     btns.appendChild(dl);
+  }
+  if(p.pkg){
+    var pk = document.createElement("a");
+    pk.className = "btn"; pk.style.background = "var(--accent)";
+    pk.style.color = "#241503"; pk.style.fontWeight = "700";
+    pk.href = "packages/" + p.pkg; pk.setAttribute("download","");
+    pk.textContent = "Download package";
+    btns.appendChild(pk);
   }
   var src = document.createElement("a");
   src.className = "btn"; src.href = REPO + p.slug; src.textContent = "Source (audit it)";
