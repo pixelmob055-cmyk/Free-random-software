@@ -29,6 +29,36 @@ The package comes with pixel mob's glitch **P** as its logo. If you run
 it in a folder that has a different `logo.png`, it bounces that one
 instead — and with no logo anywhere, it bounces a built-in pixel **P**.
 
+## Make it yours (customizing)
+
+The glitch P is the **factory default** — it's what the package ships
+with. Anything you set is an override, and deleting your settings puts
+the factory behavior back.
+
+Make a settings file at `~/.config/bouncing-logo/config.txt`:
+
+```
+# bouncing-logo settings — lines starting with # are just notes
+image = /home/you/Pictures/mylogo.png
+speed = 6
+size = 300
+background = #101018
+fullscreen = no
+corner_text = PERFECT CORNER!
+```
+
+Leave a line out and that setting stays factory. A typo can't break
+anything — a bad value is ignored and the factory setting is used.
+
+Command-line flags (`--image`, `--speed`, `--size`, `--background`,
+`--fullscreen`) beat the settings file for that one run.
+
+While it runs, these keys work too:
+
+- **+** / **-** — faster / slower
+- **F** — fullscreen on/off
+- **Q** or **Esc** — quit (Ctrl+C in the terminal also works)
+
 ## Install it (Arch Linux)
 
 In this folder:
