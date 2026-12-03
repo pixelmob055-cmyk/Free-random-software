@@ -4,6 +4,10 @@
 
 this is an side project of mine all the code is open source, as it is my gift to the linux community. it will contain all of my software that I decide to make on a random Tuesday out of boredom, and feel free to audit it whenever,  cheers.
 
+## Get it from the website — no clone needed
+
+**[pixelmob055-cmyk.github.io/Free-random-software](https://pixelmob055-cmyk.github.io/Free-random-software/)** — browse every project and download just the one you want as a .zip, right from your browser. No `git clone` needed. (Ready-built packages you can open with a click are coming later.)
+
 ## What's in here
 
 | Project | What it is | How to get it |
