@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=chess-clock
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="A chess clock in your terminal — SPACE slaps the clock, flag falls at zero"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("chess-clock.py" "LICENSE")
+sha256sums=('c934c83f11b652eb8f20d1efb0545906a508bcb6010fa1bcb0fdaa60c1992f64'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/chess-clock.py" "$pkgdir/usr/bin/chess-clock"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

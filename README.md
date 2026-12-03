@@ -28,6 +28,7 @@ this is an side project of mine all the code is open source, as it is my gift to
 | **todo-scan** (`todo-scan/`) | Find every TODO, FIXME, HACK, and NOTE you left in a project. | `makepkg -si` in its folder |
 | **linecount** (`linecount/`) | Count code, comment, and blank lines per language. | `makepkg -si` in its folder |
 | **env-check** (`env-check/`) | What dev tools live on this machine, and which versions. | `makepkg -si` in its folder |
+| **chess-clock** (`chess-clock/`) | A chess clock in your terminal — SPACE slaps the clock, flag falls at zero. | `makepkg -si` in its folder |
 
 ## The team
 
