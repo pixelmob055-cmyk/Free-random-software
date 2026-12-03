@@ -1,6 +1,6 @@
 # Maintainer: pixel mob <pixelmob055@gmail.com>
 pkgname=terminal-toys
-pkgver=1.3.0
+pkgver=1.3.1
 pkgrel=1
 pkgdesc="A box of 26 little terminal goodies: games, screensavers, and text toys"
 arch=('any')
