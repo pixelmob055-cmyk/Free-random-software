@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=jsonfmt
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Pretty-print, sort, and minify JSON"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("jsonfmt.py" "LICENSE")
+sha256sums=('4074a89166d2317839dda1e4df4ed91324285d0ad93f27f44fad4fe66debf3b8'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/jsonfmt.py" "$pkgdir/usr/bin/jsonfmt"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=env-check
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="What dev tools live on this machine, and which versions"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("env-check.py" "LICENSE")
+sha256sums=('7c82775aba608d1c51a554ee1bd4dffa20828355972b0d9d68c00d202da4e0ca'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/env-check.py" "$pkgdir/usr/bin/env-check"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

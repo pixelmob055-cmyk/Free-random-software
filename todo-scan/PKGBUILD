@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=todo-scan
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Find every TODO, FIXME, HACK, and NOTE you left in a project"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("todo-scan.py" "LICENSE")
+sha256sums=('a4cfa76b2628f45ba35a9b3f6121c635d977657dffa453bbe7673460641c93c2'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/todo-scan.py" "$pkgdir/usr/bin/todo-scan"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

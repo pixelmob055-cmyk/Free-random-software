@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=linecount
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Count code, comment, and blank lines per language"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("linecount.py" "LICENSE")
+sha256sums=('c477cfa336be25344c094d6fc5e41fffcf5c75200d2c4ee95b540a92aa67d6bc'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/linecount.py" "$pkgdir/usr/bin/linecount"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
