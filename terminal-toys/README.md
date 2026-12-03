@@ -11,7 +11,7 @@ terminal-toys — pick a toy:
   life      Conway's Game of Life
   snake     the classic snake game, playable
   donut     a spinning ASCII donut
-  ...and more. 16 toys in the box.
+  ...and more. 26 toys in the box.
 ```
 
 A box of little terminal goodies.
@@ -38,12 +38,24 @@ terminal-toys clock     a big friendly clock
 terminal-toys plasma    demoscene plasma
 terminal-toys aquarium  fish, bubbles, and seaweed
 terminal-toys fortune   a random fortune
+terminal-toys breakout  paddle, ball, bricks — playable
+terminal-toys fireworks rockets and sparks
+terminal-toys wave      rolling ocean waves
+terminal-toys hack      type anything, look like a movie hacker
+terminal-toys banner    your words in big block letters
+terminal-toys lava      a lava lamp
+terminal-toys orbit     a little solar system
+terminal-toys spiral    a hypnotic spiral
+terminal-toys tron      light cycles racing on their own
+terminal-toys dna       a double helix
 terminal-toys list      show the toy list
 ```
 
-Every screen toy quits with **Q** or **Ctrl+C**. In `life`, **R**
-plants a fresh world. In `snake`, steer with the arrow keys or WASD.
-`bounce` takes your own word: `terminal-toys bounce hello`.
+Every screen toy quits with **Q** or **Ctrl+C** (`hack` quits with
+**Esc**, so Q can type). In `life`, **R** plants a fresh world. In
+`snake`, steer with the arrow keys or WASD; in `breakout`, arrows or
+A/D move the paddle. `bounce` and `banner` take your own words:
+`terminal-toys bounce hello`, `terminal-toys banner WREN`.
 And a fortune tastes better in rainbow:
 `terminal-toys fortune | terminal-toys rainbow`.
 

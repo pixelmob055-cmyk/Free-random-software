@@ -18,6 +18,16 @@ terminal-toys — a box of little terminal goodies.
     terminal-toys plasma    demoscene plasma
     terminal-toys aquarium  fish, bubbles, and seaweed
     terminal-toys fortune   a random fortune
+    terminal-toys breakout  paddle, ball, bricks — playable
+    terminal-toys fireworks rockets and sparks
+    terminal-toys wave      rolling ocean waves
+    terminal-toys hack      type anything, look like a movie hacker
+    terminal-toys banner    your words in big block letters
+    terminal-toys lava      a lava lamp
+    terminal-toys orbit     a little solar system
+    terminal-toys spiral    a hypnotic spiral
+    terminal-toys tron      light cycles racing on their own
+    terminal-toys dna       a double helix
     terminal-toys list      show this list
 
 Every screen toy quits with Q or Ctrl+C.
@@ -33,10 +43,11 @@ import random
 import sys
 import time
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 TOYS = ("pipes, matrix, rainbow, maze, fire, life, snake, donut, bounce, "
-        "snow, rain, stars, clock, plasma, aquarium, fortune")
+        "snow, rain, stars, clock, plasma, aquarium, fortune, breakout, "
+        "fireworks, wave, hack, banner, lava, orbit, spiral, tron, dna")
 
 
 # ----------------------------------------------------------------------
@@ -797,6 +808,500 @@ def toy_fortune():
 
 
 # ----------------------------------------------------------------------
+# breakout — paddle, ball, bricks. Arrows or A/D. A real little game.
+# ----------------------------------------------------------------------
+
+def toy_breakout(stdscr):
+    height, width = stage(stdscr)
+    stdscr.keypad(True)
+    while True:  # one game per loop; R starts another
+        height, width = stdscr.getmaxyx()
+        paddle_w = 9
+        paddle_x = (width - paddle_w) // 2
+        paddle_y = height - 2
+        ball = [float(paddle_y - 1), float(width // 2)]
+        vel = [-0.45, 0.28]
+        lives = 3
+        brick_rows = 5
+        brick_cols = max(4, width // 4)
+        bricks = {(r, c) for r in range(brick_rows) for c in range(brick_cols)}
+        over = None
+        while over is None:
+            key = stdscr.getch()
+            if key in (ord("q"), ord("Q"), 27):
+                return
+            if key in (curses.KEY_LEFT, ord("a")):
+                paddle_x = max(0, paddle_x - 2)
+            if key in (curses.KEY_RIGHT, ord("d")):
+                paddle_x = min(width - paddle_w, paddle_x + 2)
+            ball[0] += vel[0]
+            ball[1] += vel[1]
+            if ball[1] <= 0 or ball[1] >= width - 1:
+                vel[1] = -vel[1]
+                ball[1] = min(max(0.0, ball[1]), width - 1.0)
+            if ball[0] <= 0:
+                vel[0] = -vel[0]
+                ball[0] = 0.0
+            if int(ball[0]) == paddle_y and vel[0] > 0 and paddle_x - 1 <= ball[1] <= paddle_x + paddle_w:
+                vel[0] = -vel[0]
+                vel[1] = (ball[1] - (paddle_x + paddle_w / 2)) / (paddle_w / 2) * 0.5
+                ball[0] = paddle_y - 1.0
+            by, bx = int(ball[0]), int(ball[1])
+            brick = (by // 1 - 1, bx // 4) if 1 <= by <= brick_rows else None
+            if brick in bricks:
+                bricks.discard(brick)
+                vel[0] = -vel[0]
+                if not bricks:
+                    over = "YOU WIN!"
+            if ball[0] >= height - 1:
+                lives -= 1
+                if lives <= 0:
+                    over = "GAME OVER"
+                else:
+                    ball = [float(paddle_y - 1), float(width // 2)]
+                    vel = [-0.45, 0.28]
+            stdscr.erase()
+            try:
+                for (r, c) in bricks:
+                    stdscr.addstr(1 + r, c * 4, "███",
+                                  curses.color_pair(1 + r % 7) | curses.A_BOLD)
+                stdscr.addstr(paddle_y, paddle_x, "▓" * paddle_w,
+                              curses.color_pair(7) | curses.A_BOLD)
+                stdscr.addstr(int(ball[0]), int(ball[1]), "●",
+                              curses.color_pair(3) | curses.A_BOLD)
+                stdscr.addstr(0, 0, " Lives: %d  Bricks: %d " % (lives, len(bricks)),
+                              curses.color_pair(7))
+            except curses.error:
+                pass
+            stdscr.refresh()
+            time.sleep(0.045)
+        msg = " %s — R to play again, Q to quit " % over
+        try:
+            stdscr.addstr(height // 2, max(0, (width - len(msg)) // 2), msg,
+                          curses.color_pair(3) | curses.A_BOLD)
+        except curses.error:
+            pass
+        stdscr.refresh()
+        while True:
+            key = stdscr.getch()
+            if key in (ord("q"), ord("Q"), 27):
+                return
+            if key in (ord("r"), ord("R")):
+                break
+            time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# fireworks — rockets go up, sparks come down
+# ----------------------------------------------------------------------
+
+def toy_fireworks(stdscr):
+    height, width = stage(stdscr)
+    rockets = []  # [x, y, vy, color, burst_height]
+    sparks = []   # [x, y, vx, vy, life, color]
+
+    def launch(h, w):
+        return [float(random.randrange(4, max(5, w - 4))),
+                float(h - 1), -random.uniform(0.9, 1.3),
+                random.randint(1, 7), h * random.uniform(0.15, 0.4)]
+
+    rockets.append(launch(height, width))
+    rockets.append(launch(height, width))
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        if random.random() < 0.09 and len(rockets) < 4:
+            rockets.append(launch(height, width))
+        flying = []
+        for r in rockets:
+            r[1] += r[2]
+            if r[1] < r[4]:
+                for _ in range(26):  # boom
+                    ang = random.uniform(0, 6.283)
+                    spd = random.uniform(0.2, 1.1)
+                    sparks.append([r[0], r[1], math.cos(ang) * spd,
+                                   math.sin(ang) * spd * 0.55,
+                                   random.randint(14, 26), r[3]])
+            else:
+                flying.append(r)
+        rockets = flying
+        alive = []
+        for s in sparks:
+            s[0] += s[2]
+            s[1] += s[3]
+            s[3] += 0.03  # gravity
+            s[4] -= 1
+            if s[4] > 0:
+                alive.append(s)
+        sparks = alive
+        stdscr.erase()
+        try:
+            for r in rockets:
+                stdscr.addstr(int(r[1]), int(r[0]), "▲", curses.color_pair(7) | curses.A_BOLD)
+            for s in sparks:
+                ch = "*" if s[4] > 7 else "."
+                stdscr.addstr(int(s[1]), int(s[0]), ch,
+                              curses.color_pair(s[5]) | curses.A_BOLD)
+        except curses.error:
+            pass
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# wave — layered ocean waves rolling by
+# ----------------------------------------------------------------------
+
+def toy_wave(stdscr):
+    height, width = stage(stdscr)
+    t = 0.0
+    layers = [(0.16, 1.4, 0.0, 6, "~"), (0.11, -1.0, 2.2, 4, "~"), (0.07, 0.6, 4.4, 7, "≈")]
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        t += 0.09
+        stdscr.erase()
+        for freq, speed, phase, pair, ch in layers:
+            base = height * 0.55 + phase * 2
+            for x in range(width):
+                y = int(base + math.sin(x * freq + t * speed + phase) * 2.2)
+                if 0 <= y < height:
+                    try:
+                        stdscr.addstr(y, x, ch, curses.color_pair(pair) | curses.A_BOLD)
+                    except curses.error:
+                        pass
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# hack — press keys, look like a movie hacker (Esc or Q to stop)
+# ----------------------------------------------------------------------
+
+HACK_LINES = [
+    "int main(int argc, char **argv) {",
+    "  if (argc < 2) return usage();",
+    "  socket_t s = connect(HOST, 443);",
+    "  // TODO: refactor the flux capacitor",
+    "  for (i = 0; i < n; i++) buf[i] ^= key[i % klen];",
+    "  while ((n = read(fd, buf, 4096)) > 0) write(out, buf, n);",
+    "  uint32_t crc = crc32(payload, len);",
+    "  if (crc != expected) die(\"checksum mismatch\");",
+    "  pid = fork(); if (pid == 0) execve(cmd, args, env);",
+    "  signal(SIGINT, cleanup); signal(SIGTERM, cleanup);",
+    "  #define MAGIC 0xDEADBEEF",
+    "  struct node *p = malloc(sizeof *p); p->next = head;",
+    "  assert(queue_push(q, job) == OK);",
+    "  } else { retries++; backoff *= 2; }",
+    "  return EXIT_SUCCESS; }",
+    "  x = (a << 13) ^ a; y = (x >> 17) ^ x;",
+    "  printf(\"[*] handshake ok, %d bytes\\n\", n);",
+    "  memset(secret, 0, sizeof secret);",
+]
+
+
+def toy_hack(stdscr):
+    height, width = stage(stdscr)
+    stdscr.scrollok(True)
+    stream = (" ".join(HACK_LINES) + " ")
+    pos = 0
+    shown = 0
+    while True:
+        key = stdscr.getch()
+        if key in (27,):  # Esc (Q types too — hackers need their Q)
+            return
+        if key == 3:      # Ctrl+C arrives as 3 when curses catches it
+            return
+        if key != -1:
+            shown += 5    # every keypress reveals a few more chars
+        while pos < min(shown, len(stream) * 4):
+            ch = stream[pos % len(stream)]
+            try:
+                stdscr.addstr(ch, curses.color_pair(2))
+            except curses.error:
+                pass
+            pos += 1
+        stdscr.refresh()
+        time.sleep(0.02)
+
+
+# ----------------------------------------------------------------------
+# banner — big block letters (DIGITS grew up into a full font)
+# ----------------------------------------------------------------------
+
+LETTERS = {
+    "A": [" █ ", "█ █", "███", "█ █", "█ █"],
+    "B": ["██ ", "█ █", "██ ", "█ █", "██ "],
+    "C": [" ██", "█  ", "█  ", "█  ", " ██"],
+    "D": ["██ ", "█ █", "█ █", "█ █", "██ "],
+    "E": ["███", "█  ", "██ ", "█  ", "███"],
+    "F": ["███", "█  ", "██ ", "█  ", "█  "],
+    "G": [" ██", "█  ", "█ █", "█ █", " ██"],
+    "H": ["█ █", "█ █", "███", "█ █", "█ █"],
+    "I": ["███", " █ ", " █ ", " █ ", "███"],
+    "J": ["███", "  █", "  █", "█ █", " █ "],
+    "K": ["█ █", "█ █", "██ ", "█ █", "█ █"],
+    "L": ["█  ", "█  ", "█  ", "█  ", "███"],
+    "M": ["█ █", "███", "█ █", "█ █", "█ █"],
+    "N": ["█ █", "███", "███", "█ █", "█ █"],
+    "O": ["███", "█ █", "█ █", "█ █", "███"],
+    "P": ["███", "█ █", "███", "█  ", "█  "],
+    "Q": [" █ ", "█ █", "█ █", "███", " ██"],
+    "R": ["███", "█ █", "██ ", "█ █", "█ █"],
+    "S": [" ██", "█  ", " █ ", "  █", "██ "],
+    "T": ["███", " █ ", " █ ", " █ ", " █ "],
+    "U": ["█ █", "█ █", "█ █", "█ █", "███"],
+    "V": ["█ █", "█ █", "█ █", "█ █", " █ "],
+    "W": ["█ █", "█ █", "█ █", "███", "█ █"],
+    "X": ["█ █", "█ █", " █ ", "█ █", "█ █"],
+    "Y": ["█ █", "█ █", " █ ", " █ ", " █ "],
+    "Z": ["███", "  █", " █ ", "█  ", "███"],
+    "!": [" █ ", " █ ", " █ ", "   ", " █ "],
+    "?": ["███", "  █", " ██", "   ", " █ "],
+    "-": ["   ", "   ", "███", "   ", "   "],
+    "'": [" █ ", " █ ", "   ", "   ", "   "],
+    ".": ["  ", "  ", "  ", "  ", "█ "],
+    " ": ["  ", "  ", "  ", "  ", "  "],
+}
+BIGFONT = dict(DIGITS)
+BIGFONT.update(LETTERS)
+
+
+def big_text_font(text, font):
+    rows = ["", "", "", "", ""]
+    for ch in text.upper():
+        glyph = font.get(ch, font[" "])
+        for i in range(5):
+            rows[i] += glyph[i] + " "
+    return rows
+
+
+def toy_banner(stdscr, text):
+    height, width = stage(stdscr)
+    rows = big_text_font(text, BIGFONT)
+    text_w = len(rows[0])
+    offset = 0
+    color = 6
+    frames = 0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        stdscr.erase()
+        top = max(0, height // 2 - 3)
+        if text_w <= width:
+            left = (width - text_w) // 2
+            for i, row in enumerate(rows):
+                try:
+                    stdscr.addstr(top + i, left, row,
+                                  curses.color_pair(color) | curses.A_BOLD)
+                except curses.error:
+                    pass
+        else:
+            # Too wide: scroll it like a marquee.
+            for i, row in enumerate(rows):
+                padded = row + "   " + row
+                seg = padded[offset: offset + width]
+                try:
+                    stdscr.addstr(top + i, 0, seg,
+                                  curses.color_pair(color) | curses.A_BOLD)
+                except curses.error:
+                    pass
+            offset = (offset + 1) % (text_w + 3)
+        frames += 1
+        if frames % 40 == 0:
+            color = color % 7 + 1
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# lava — a lava lamp: warm blobs rising and sinking
+# ----------------------------------------------------------------------
+
+def toy_lava(stdscr):
+    height, width = stage(stdscr)
+    blobs = [
+        {"x": random.uniform(0.15, 0.85), "r": random.uniform(0.10, 0.20),
+         "phase": random.uniform(0, 6.28), "speed": random.uniform(0.10, 0.22)}
+        for _ in range(6)
+    ]
+    t = 0.0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        t += 0.05
+        centers = []
+        for b in blobs:
+            cy = 0.5 + 0.38 * math.sin(t * b["speed"] * 6.28 / 6.28 + b["phase"])
+            centers.append((b["x"] * width, cy * height, b["r"] * min(width, height * 2)))
+        stdscr.erase()
+        for y in range(height):
+            for x in range(width):
+                heat = 0.0
+                for (cx, cy, r) in centers:
+                    d2 = (x - cx) ** 2 + ((y - cy) * 2) ** 2
+                    heat += (r * r) / (d2 + 30.0)
+                if heat > 1.15:
+                    ch, pair = "█", 1
+                elif heat > 0.8:
+                    ch, pair = "▓", 1
+                elif heat > 0.55:
+                    ch, pair = "▒", 3
+                else:
+                    continue
+                try:
+                    stdscr.addstr(y, x, ch, curses.color_pair(pair) | curses.A_BOLD)
+                except curses.error:
+                    pass
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# orbit — a little solar system
+# ----------------------------------------------------------------------
+
+def toy_orbit(stdscr):
+    height, width = stage(stdscr)
+    planets = [
+        {"r": 7, "speed": 0.050, "ch": "●", "pair": 6, "a": 0.0},
+        {"r": 13, "speed": 0.032, "ch": "●", "pair": 4, "a": 2.1},
+        {"r": 20, "speed": 0.020, "ch": "●", "pair": 1, "a": 4.2},
+        {"r": 27, "speed": 0.012, "ch": "●", "pair": 3, "a": 1.2},
+    ]
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        cx, cy = width // 2, height // 2
+        stdscr.erase()
+        try:
+            stdscr.addstr(cy, cx, "☀", curses.color_pair(3) | curses.A_BOLD)
+        except curses.error:
+            pass
+        for p in planets:
+            p["a"] += p["speed"]
+            # Faint orbit path.
+            for step in range(0, 628, 10):
+                ang = step / 100.0
+                ox = int(cx + math.cos(ang) * p["r"])
+                oy = int(cy + math.sin(ang) * p["r"] * 0.45)
+                if 0 <= ox < width and 0 <= oy < height:
+                    try:
+                        stdscr.addstr(oy, ox, "·", curses.color_pair(7))
+                    except curses.error:
+                        pass
+            px = int(cx + math.cos(p["a"]) * p["r"])
+            py = int(cy + math.sin(p["a"]) * p["r"] * 0.45)
+            if 0 <= px < width and 0 <= py < height:
+                try:
+                    stdscr.addstr(py, px, p["ch"], curses.color_pair(p["pair"]) | curses.A_BOLD)
+                except curses.error:
+                    pass
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# spiral — a hypnotic rotating spiral
+# ----------------------------------------------------------------------
+
+def toy_spiral(stdscr):
+    height, width = stage(stdscr)
+    t = 0.0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        t += 0.07
+        stdscr.erase()
+        cx, cy = width / 2, height / 2
+        max_r = min(width / 2, height)
+        for arm in (0.0, math.pi):
+            for i in range(140):
+                r = i / 140.0 * max_r
+                ang = r * 0.32 + t + arm
+                x = int(cx + math.cos(ang) * r * 2.0)
+                y = int(cy + math.sin(ang) * r)
+                if 0 <= x < width and 0 <= y < height:
+                    pair = 1 + (i // 20) % 7
+                    try:
+                        stdscr.addstr(y, x, "*", curses.color_pair(pair) | curses.A_BOLD)
+                    except curses.error:
+                        pass
+        stdscr.refresh()
+        time.sleep(0.04)
+
+
+# ----------------------------------------------------------------------
+# tron — light cycles racing on their own
+# ----------------------------------------------------------------------
+
+def toy_tron(stdscr):
+    height, width = stage(stdscr)
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        cycles = []
+        starts = [(height // 4, width // 4, "R", 1), (height // 4, 3 * width // 4, "L", 6),
+                  (3 * height // 4, width // 4, "R", 3), (3 * height // 4, 3 * width // 4, "L", 5)]
+        for (y, x, d, pair) in starts:
+            cycles.append({"y": y, "x": x, "dir": d, "pair": pair, "alive": True})
+        trails = set()
+        stdscr.erase()
+        rounds = 0
+        while sum(1 for c in cycles if c["alive"]) > 1 and rounds < 4000:
+            if wants_quit(stdscr):
+                return
+            rounds += 1
+            for c in cycles:
+                if not c["alive"]:
+                    continue
+                if random.random() < 0.12:
+                    options = [d for d in "UDLR" if d != OPPOSITE[c["dir"]]]
+                    c["dir"] = random.choice(options)
+                dy, dx = DIRS[c["dir"]]
+                ny, nx = c["y"] + dy, c["x"] + dx
+                if not (0 <= ny < height and 0 <= nx < width) or (ny, nx) in trails:
+                    c["alive"] = False
+                    try:
+                        stdscr.addstr(c["y"], c["x"], "✸", curses.color_pair(7) | curses.A_BOLD)
+                    except curses.error:
+                        pass
+                    continue
+                c["y"], c["x"] = ny, nx
+                trails.add((ny, nx))
+                try:
+                    stdscr.addstr(ny, nx, "█", curses.color_pair(c["pair"]) | curses.A_BOLD)
+                except curses.error:
+                    pass
+            stdscr.refresh()
+            time.sleep(0.03)
+        time.sleep(1.2)  # admire the wreckage, then race again
+
+
+# ----------------------------------------------------------------------
+# dna — a double helix, drifting
+# ----------------------------------------------------------------------
+
+def toy_dna(stdscr):
+    height, width = stage(stdscr)
+    t = 0.0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        t += 0.12
+        stdscr.erase()
+        cx = width // 2
+        amp = min(16.0, width / 4)
+        for y in range(height):
+            ph = y * 0.42 + t
+            x1 = int(cx + math.sin(ph) * amp)
+            x2 = int(cx + math.sin(ph + math.pi) * amp)
+            lo, hi = min(x1, x2), max(x1, x2)
+            try:
+                if hi - lo > 3 and int(ph * 2) % 6 == 0:
+                    for x in range(lo + 1, hi):
+                        stdscr.addstr(y, x, "─", curses.color_pair(4))
+                stdscr.addstr(y, x1, "●", curses.color_pair(2) | curses.A_BOLD)
+                stdscr.addstr(y, x2, "●", curses.color_pair(5) | curses.A_BOLD)
+            except curses.error:
+                pass
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
 # The toy box lid: argument handling
 # ----------------------------------------------------------------------
 
@@ -814,6 +1319,15 @@ SCREEN_TOYS = {
     "clock": toy_clock,
     "plasma": toy_plasma,
     "aquarium": toy_aquarium,
+    "breakout": toy_breakout,
+    "fireworks": toy_fireworks,
+    "wave": toy_wave,
+    "hack": toy_hack,
+    "lava": toy_lava,
+    "orbit": toy_orbit,
+    "spiral": toy_spiral,
+    "tron": toy_tron,
+    "dna": toy_dna,
 }
 
 
@@ -847,7 +1361,17 @@ def main():
         print("  plasma    demoscene plasma")
         print("  aquarium  fish, bubbles, and seaweed")
         print("  fortune   a random fortune")
-        print("Screen toys quit with Q or Ctrl+C.")
+        print("  breakout  paddle, ball, bricks — playable")
+        print("  fireworks rockets and sparks")
+        print("  wave      rolling ocean waves")
+        print("  hack      type anything, look like a movie hacker")
+        print("  banner    your words in big block letters")
+        print("  lava      a lava lamp")
+        print("  orbit     a little solar system")
+        print("  spiral    a hypnotic spiral")
+        print("  tron      light cycles racing on their own")
+        print("  dna       a double helix")
+        print("Screen toys quit with Q or Ctrl+C (hack quits with Esc).")
         return 0
     if args.toy == "rainbow":
         return toy_rainbow(args.words)
@@ -857,6 +1381,13 @@ def main():
         word = " ".join(args.words) if args.words else "terminal-toys"
         try:
             curses.wrapper(lambda s: toy_bounce(s, word))
+        except KeyboardInterrupt:
+            pass
+        return 0
+    if args.toy == "banner":
+        text = " ".join(args.words) if args.words else "TERMINAL TOYS"
+        try:
+            curses.wrapper(lambda s: toy_banner(s, text))
         except KeyboardInterrupt:
             pass
         return 0

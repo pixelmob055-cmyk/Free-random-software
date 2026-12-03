@@ -11,7 +11,7 @@ this is an side project of mine all the code is open source, as it is my gift to
 | **MineANDcraft** (`mineandcraft/`) | A Minecraft addon maker that runs in your web browser. Make weapons, items, and food, paint a 16×16 icon, download a real .mcaddon. | [Open the maker](https://pixelmob055-cmyk.github.io/Free-random-software/mineandcraft/) |
 | **Bouncing Logo** (`bouncing-logo/`) | A logo that bounces around a window, DVD-style. The glitch P is the factory default, and it's customizable. | `makepkg -si` in its folder |
 | **pkg-forensics** (`pkg-forensics/`) | A small detective for Arch package build files. Run it on a PKGBUILD before you build, and it checks where the downloads come from, whether they're sealed, and whether anything looks sneaky. | `makepkg -si` in its folder |
-| **terminal-toys** (`terminal-toys/`) | A box of 16 little terminal goodies: pipes, matrix rain, rainbow text, maze, fire, the Game of Life, a playable snake, a spinning donut, snow, rain, a starfield, a big clock, plasma, an aquarium, fortunes, and a bouncing word. | `makepkg -si` in its folder |
+| **terminal-toys** (`terminal-toys/`) | A box of 26 little terminal goodies: pipes, matrix rain, rainbow text, maze, fire, the Game of Life, playable snake and breakout, a spinning donut, fireworks, snow, rain, a starfield, a big clock, plasma, an aquarium, a lava lamp, a solar system, fortunes, and more. | `makepkg -si` in its folder |
 
 ## The team
 
