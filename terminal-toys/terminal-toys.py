@@ -29,6 +29,7 @@ terminal-toys — a box of little terminal goodies.
     terminal-toys tron      light cycles racing on their own
     terminal-toys dna       a double helix
     terminal-toys fast-fetch your text, fastfetch-style (--color, --rainbow)
+    terminal-toys yes       your text, forever, in rainbow letters
     terminal-toys list      show this list
 
 Every screen toy quits with Q or Ctrl+C.
@@ -40,16 +41,17 @@ Idea by pixel mob. Code by Wren. MIT license.
 """
 import argparse
 import math
+import os
 import random
 import sys
 import time
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 TOYS = ("pipes, matrix, rainbow, maze, fire, life, snake, donut, bounce, "
         "snow, rain, stars, clock, plasma, aquarium, fortune, breakout, "
         "fireworks, wave, hack, banner, lava, orbit, spiral, tron, dna, "
-        "fast-fetch")
+        "fast-fetch, yes")
 
 
 # ----------------------------------------------------------------------
@@ -858,6 +860,49 @@ def toy_fast_fetch(words, color, rainbow_mode):
 
 
 # ----------------------------------------------------------------------
+# yes — the classic `yes`, but every letter wears its own color
+# ----------------------------------------------------------------------
+
+RAINBOW_CODES = [196, 202, 208, 214, 220, 226, 190, 154, 118, 82,
+                 46, 47, 48, 49, 50, 51, 45, 39, 33, 27,
+                 21, 57, 93, 129, 165, 201, 200, 199, 198, 197]
+
+
+def _rainbow_line(text, offset):
+    parts = []
+    for i, ch in enumerate(text):
+        if ch == " ":
+            parts.append(" ")
+        else:
+            parts.append("\033[38;5;%dm%s\033[0m"
+                         % (RAINBOW_CODES[(offset + i) % len(RAINBOW_CODES)], ch))
+    return "".join(parts)
+
+
+def toy_yes(words):
+    text = " ".join(words) if words else "yes"
+    offset = 0
+    try:
+        while True:
+            block = []
+            for _ in range(60):
+                block.append(_rainbow_line(text, offset))
+                offset += 1
+            sys.stdout.write("\n".join(block) + "\n")
+            sys.stdout.flush()
+    except KeyboardInterrupt:
+        pass
+    except BrokenPipeError:
+        # Someone piped us into `head` — bow out quietly, like yes should.
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+        except OSError:
+            pass
+    return 0
+
+
+# ----------------------------------------------------------------------
 # breakout — paddle, ball, bricks. Arrows or A/D. A real little game.
 # ----------------------------------------------------------------------
 
@@ -1488,6 +1533,7 @@ def main():
         print("  tron      light cycles racing on their own")
         print("  dna       a double helix")
         print("  fast-fetch  your text, fastfetch-style (--color NAME, --rainbow)")
+        print("  yes       your text, forever, in rainbow letters")
         print("Screen toys quit with Q or Ctrl+C (hack quits with Esc).")
         return 0
     if args.toy == "rainbow":
@@ -1496,6 +1542,8 @@ def main():
         return toy_fortune()
     if args.toy == "fast-fetch":
         return toy_fast_fetch(args.words, ff_color, ff_rainbow)
+    if args.toy == "yes":
+        return toy_yes(args.words)
     if args.toy == "bounce":
         word = " ".join(args.words) if args.words else "terminal-toys"
         try:

@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python')
 source=("terminal-toys.py"
         "LICENSE")
-sha256sums=('71f0ac3371858c6e1f17c119b868f2a7079d04da9e5c913885a78c353adabf71'
+sha256sums=('149472f0f0fb7e8d6ab07e27ced10c124486752a37e5c4fbf7b29e4f05ac7f7b'
             'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {

@@ -49,6 +49,7 @@ terminal-toys spiral    a hypnotic spiral
 terminal-toys tron      light cycles racing on their own
 terminal-toys dna       a double helix
 terminal-toys fast-fetch your text, fastfetch-style
+terminal-toys yes       your text, forever, in rainbow letters
 terminal-toys list      show the toy list
 ```
 
