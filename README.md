@@ -12,6 +12,16 @@ this is an side project of mine all the code is open source, as it is my gift to
 | **Bouncing Logo** (`bouncing-logo/`) | A logo that bounces around a window, DVD-style. The glitch P is the factory default, and it's customizable. | `makepkg -si` in its folder |
 | **pkg-forensics** (`pkg-forensics/`) | A small detective for Arch package build files. Run it on a PKGBUILD before you build, and it checks where the downloads come from, whether they're sealed, and whether anything looks sneaky. | `makepkg -si` in its folder |
 | **terminal-toys** (`terminal-toys/`) | A box of 26 little terminal goodies: pipes, matrix rain, rainbow text, maze, fire, the Game of Life, playable snake and breakout, a spinning donut, fireworks, snow, rain, a starfield, a big clock, plasma, an aquarium, a lava lamp, a solar system, fortunes, and more. | `makepkg -si` in its folder |
+| **pomodoro** (`pomodoro/`) | A tiny focus timer for the terminal. | `makepkg -si` in its folder |
+| **passgen** (`passgen/`) | Make passwords, passphrases, and PINs — offline, with real randomness. | `makepkg -si` in its folder |
+| **notebox** (`notebox/`) | A shoebox for little notes, kept in one plain text file. | `makepkg -si` in its folder |
+| **disk-detective** (`disk-detective/`) | Find where your disk space went. | `makepkg -si` in its folder |
+| **file-renamer** (`file-renamer/`) | Rename a pile of files with one pattern, safely — dry run first. | `makepkg -si` in its folder |
+| **text-tools** (`text-tools/`) | A pocket knife for text: count, sort, uniq, reverse, and more. | `makepkg -si` in its folder |
+| **sys-snapshot** (`sys-snapshot/`) | Your machine on one screen, in plain words. | `makepkg -si` in its folder |
+| **dice-roller** (`dice-roller/`) | Roll tabletop dice without finding the physical ones. | `makepkg -si` in its folder |
+| **morse** (`morse/`) | Talk in dots and dashes, both directions. | `makepkg -si` in its folder |
+| **snapdir** (`snapdir/`) | Take a timestamped snapshot of a folder before you break it. | `makepkg -si` in its folder |
 
 ## The team
 

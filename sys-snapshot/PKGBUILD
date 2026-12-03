@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=sys-snapshot
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Your machine on one screen, in plain words"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("sys-snapshot.py" "LICENSE")
+sha256sums=('b50821316da52df9f34e5608baf17637d7eb57245f8e03cc6241f1410f4d7f89'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/sys-snapshot.py" "$pkgdir/usr/bin/sys-snapshot"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

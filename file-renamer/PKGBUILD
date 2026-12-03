@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=file-renamer
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Rename a pile of files with one pattern, safely — dry run first"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("file-renamer.py" "LICENSE")
+sha256sums=('f36dfcc419f97ef8f09941e0e3061c6c71b69d348f51c96b8f6ee69c4f1ce933'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/file-renamer.py" "$pkgdir/usr/bin/file-renamer"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

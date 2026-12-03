@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=dice-roller
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Roll tabletop dice without finding the physical ones"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("dice-roller.py" "LICENSE")
+sha256sums=('338962a0f5e8adbf3fa7dd9107f9e1395e14cd5b11c7bf4220e11a90f75e584d'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/dice-roller.py" "$pkgdir/usr/bin/dice-roller"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

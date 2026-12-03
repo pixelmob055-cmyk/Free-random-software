@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=text-tools
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="A pocket knife for text: count, sort, uniq, reverse, and more"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("text-tools.py" "LICENSE")
+sha256sums=('df0b7aca4f14a13ccced9583efa589a9ae249447324c888a883dc16f54f3b66f'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/text-tools.py" "$pkgdir/usr/bin/text-tools"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

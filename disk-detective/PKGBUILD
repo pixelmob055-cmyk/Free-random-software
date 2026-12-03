@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=disk-detective
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Find where your disk space went"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("disk-detective.py" "LICENSE")
+sha256sums=('c0567a701fe157f7fa8ba3a450ada55ff520717864a076dfd624f83f728f69ed'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/disk-detective.py" "$pkgdir/usr/bin/disk-detective"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

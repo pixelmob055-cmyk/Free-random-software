@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=pomodoro
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="A tiny focus timer for the terminal"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("pomodoro.py" "LICENSE")
+sha256sums=('8ac47fa6e2ac830976309d8f7dbb6763dfb3cb37cc576c46418ba482b77798f8'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/pomodoro.py" "$pkgdir/usr/bin/pomodoro"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

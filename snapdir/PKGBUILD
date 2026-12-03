@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=snapdir
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Take a timestamped snapshot of a folder before you break it"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("snapdir.py" "LICENSE")
+sha256sums=('2d14913d192cddf1bf99a6d8e73fa78af37d7e52de687bee482b6eb5c54dcb5a'
+            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+
+package() {
+  install -Dm755 "$srcdir/snapdir.py" "$pkgdir/usr/bin/snapdir"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
