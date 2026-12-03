@@ -1,17 +1,45 @@
 # Bouncing Logo
 
-A tiny screensaver: a logo bounces around the screen, DVD-style, and
-changes color every time it hits a wall. Hit the exact corner and it
-celebrates. You know the corner is the whole point.
+A real Linux program, not a web page: a logo bounces around a window,
+DVD-style, changes color when it hits a wall, and celebrates when it
+hits the exact corner.
 
-**Art:** by pixel mob (the bouncing logo lives in `logo.png`, next to the page).
-**Code:** written by Wren.
+**Art:** by pixel mob. **Code:** written by Wren.
 
-## Use it
+## Run it
 
-Open the page, pick your speed and size, and let it bounce.
-You can also feed it any picture of your own with the picker at the bottom.
+Install the package (below), then launch it from a terminal:
+
+```
+bouncing-logo
+```
+
+Kill it from the same terminal with **Ctrl+C** — or close the window,
+or press **Q**.
+
+Handy extras:
+
+```
+bouncing-logo --fullscreen        # fill the whole screen
+bouncing-logo --image mylogo.png  # bounce your own picture
+bouncing-logo --speed 8           # faster
+```
+
+Without a `logo.png` nearby it bounces a built-in pixel **P**. Drop a
+`logo.png` next to where you run it (or in `/usr/share/bouncing-logo/`)
+and it bounces that instead.
+
+## Install it (Arch Linux)
+
+In this folder:
+
+```
+makepkg -si
+```
+
+That builds the package from the `PKGBUILD` here and installs it like
+any other Arch package. Remove it any time with `pacman -R bouncing-logo`.
 
 ## License
 
-MIT — see the LICENSE file at the top of this repository.
+MIT — see the LICENSE file in this folder.
