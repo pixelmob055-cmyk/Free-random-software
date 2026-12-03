@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python')
 source=("indent-fix.py" "LICENSE")
 sha256sums=('8e9d6a3046d3a01d65baa4167d5b37cd315047c8719d3b1d3a34b87c3b69cf9c'
-            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "$srcdir/indent-fix.py" "$pkgdir/usr/bin/indent-fix"

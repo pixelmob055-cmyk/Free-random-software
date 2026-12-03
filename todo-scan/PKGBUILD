@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python')
 source=("todo-scan.py" "LICENSE")
 sha256sums=('a4cfa76b2628f45ba35a9b3f6121c635d977657dffa453bbe7673460641c93c2'
-            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "$srcdir/todo-scan.py" "$pkgdir/usr/bin/todo-scan"

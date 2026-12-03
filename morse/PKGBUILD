@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python')
 source=("morse.py" "LICENSE")
 sha256sums=('e9fb5e2839c380ed6fcc4f74faef2362e38a91599191d68e9741ef8e4d08a532'
-            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "$srcdir/morse.py" "$pkgdir/usr/bin/morse"

@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python')
 source=("passgen.py" "LICENSE")
 sha256sums=('483bb51af3a045923a3a1725a38f501c1b0d0e9a312d77e1e3dbcb669772e84d'
-            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "$srcdir/passgen.py" "$pkgdir/usr/bin/passgen"

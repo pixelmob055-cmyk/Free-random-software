@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python')
 source=("notebox.py" "LICENSE")
 sha256sums=('c9242f1eb29a895c5eb1737a1c60115b845bb1d4bde214542b813492746f4c08'
-            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "$srcdir/notebox.py" "$pkgdir/usr/bin/notebox"

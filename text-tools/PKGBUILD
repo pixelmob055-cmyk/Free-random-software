@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python')
 source=("text-tools.py" "LICENSE")
 sha256sums=('df0b7aca4f14a13ccced9583efa589a9ae249447324c888a883dc16f54f3b66f'
-            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "$srcdir/text-tools.py" "$pkgdir/usr/bin/text-tools"

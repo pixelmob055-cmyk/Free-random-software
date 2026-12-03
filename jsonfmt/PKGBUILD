@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python')
 source=("jsonfmt.py" "LICENSE")
 sha256sums=('4074a89166d2317839dda1e4df4ed91324285d0ad93f27f44fad4fe66debf3b8'
-            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "$srcdir/jsonfmt.py" "$pkgdir/usr/bin/jsonfmt"

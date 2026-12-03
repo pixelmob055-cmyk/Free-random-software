@@ -9,7 +9,7 @@ license=('MIT')
 depends=('python')
 source=("env-check.py" "LICENSE")
 sha256sums=('7c82775aba608d1c51a554ee1bd4dffa20828355972b0d9d68c00d202da4e0ca'
-            'c3a08d707aef21060fae72f6452d47a1e35e0de03b663996f0e30c4555962d5')
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
   install -Dm755 "$srcdir/env-check.py" "$pkgdir/usr/bin/env-check"
