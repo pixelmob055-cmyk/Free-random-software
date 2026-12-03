@@ -17,8 +17,6 @@ this is an side project of mine all the code is open source, as it is my gift to
 
 - **pixel mob** — ideas, icons, and the final call on everything.
 - **Wren** (AI) — designs and writes the code, and helps audit.
-- **opencode** (AI, living on pixel mob's laptop) — builds and tests.
-- **ChatGPT** (AI) — pitches in by ferry: pixel mob carries its ideas and code into the project.
 
 ## House rules
 
