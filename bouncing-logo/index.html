@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bouncing Logo — a Free-Random-Software screensaver</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; font-family:system-ui, sans-serif; }
+  #logo { position:absolute; image-rendering:pixelated; user-select:none; -webkit-user-drag:none; }
+  #fallback { position:absolute; display:flex; align-items:center; justify-content:center; background:#f5a83d; color:#000; font-weight:900; border-radius:12px; user-select:none; }
+  #corner { position:absolute; inset:0; display:none; align-items:center; justify-content:center; color:#fff; font-size:9vw; font-weight:900; letter-spacing:2px; text-shadow:0 0 30px #f5a83d; pointer-events:none; }
+  #bar { position:absolute; left:0; right:0; bottom:0; display:flex; gap:14px; flex-wrap:wrap; align-items:center; padding:10px 14px; background:rgba(20,20,25,.85); color:#ddd; font-size:14px; opacity:.25; transition:opacity .3s; }
+  #bar:hover, #bar:focus-within { opacity:1; }
+  #bar input[type=range] { width:110px; }
+  #bar .credit { margin-left:auto; color:#999; }
+</style>
+</head>
+<body>
+<div id="fallback">P</div>
+<img id="logo" src="logo.png" alt="Bouncing logo" style="display:none">
+<div id="corner">PERFECT CORNER!</div>
+<div id="bar">
+  <label>Speed <input type="range" id="speed" min="1" max="12" step="0.5" value="4"></label>
+  <label>Size <input type="range" id="size" min="60" max="320" step="10" value="160"></label>
+  <label>Your own picture <input type="file" id="pick" accept="image/*"></label>
+  <span class="credit">Art by pixel mob · Code by Wren · Free-Random-Software</span>
+</div>
+<script>
+"use strict";
+const img = document.getElementById("logo"), fb = document.getElementById("fallback");
+const cornerEl = document.getElementById("corner");
+let el = fb, W = 160, H = 160;
+let x = 60, y = 60, dx = 4, dy = 3, hue = 0;
+
+function setSize(){
+  W = parseInt(document.getElementById("size").value);
+  H = W * (el === img && img.naturalHeight ? img.naturalHeight / img.naturalWidth : 1);
+  el.style.width = W + "px"; el.style.height = H + "px";
+  fb.style.fontSize = (W * 0.7) + "px";
+}
+img.onload = () => { el = img; img.style.display = ""; fb.style.display = "none"; setSize(); };
+img.onerror = () => { el = fb; };
+document.getElementById("size").addEventListener("input", setSize);
+document.getElementById("speed").addEventListener("input", e => {
+  const s = parseFloat(e.target.value), m = Math.hypot(dx, dy) || 1;
+  dx = dx / m * s; dy = dy / m * s;
+});
+document.getElementById("pick").addEventListener("change", e => {
+  const f = e.target.files[0]; if(!f) return;
+  img.src = URL.createObjectURL(f);
+});
+function celebrate(){
+  cornerEl.style.display = "flex";
+  document.body.style.background = "#2a1a00";
+  setTimeout(() => { cornerEl.style.display = "none"; document.body.style.background = "#000"; }, 900);
+}
+function tick(){
+  x += dx; y += dy;
+  let hitX = false, hitY = false;
+  if(x <= 0){ x = 0; dx = Math.abs(dx); hitX = true; }
+  if(x + W >= innerWidth){ x = innerWidth - W; dx = -Math.abs(dx); hitX = true; }
+  if(y <= 0){ y = 0; dy = Math.abs(dy); hitY = true; }
+  if(y + H >= innerHeight){ y = innerHeight - H; dy = -Math.abs(dy); hitY = true; }
+  if(hitX || hitY){
+    hue = (hue + 60) % 360;
+    el.style.filter = "hue-rotate(" + hue + "deg)";
+    if(hitX && hitY) celebrate();
+  }
+  el.style.left = x + "px"; el.style.top = y + "px";
+  requestAnimationFrame(tick);
+}
+setSize();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
