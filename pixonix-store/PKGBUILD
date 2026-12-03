@@ -1,0 +1,18 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=pixonix-store
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Isolated, Nix-style installer for Arch packages — per-version rooms in your home folder, pacman untouched"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("$pkgname"
+        "LICENSE")
+sha256sums=('f6d7a0bcc4d7365485a66b4b09c3b16791681049fa6fad8179d8e84e1d5ae7c8'
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
+
+package() {
+  install -Dm755 "$srcdir/$pkgname" "$pkgdir/usr/bin/$pkgname"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

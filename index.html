@@ -183,7 +183,10 @@ var PROJECTS = [
  {name:"env-check", slug:"env-check", ver:"1.0.0", cat:"dev",
   pkg:"env-check-1.0.0-1-any.pkg.tar.zst",
   desc:"What dev tools live on this machine, and which versions.",
-  files:["env-check.py","PKGBUILD","README.md","LICENSE"]}
+  files:["env-check.py","PKGBUILD","README.md","LICENSE"]},
+ {name:"Pixonix-store", slug:"pixonix-store", ver:"1.0.0", cat:"dev",
+  desc:"An isolated, Nix-style installer for Arch packages: every program gets its own room in your home folder, versions swap with one command, and pacman is never touched. From the Pixonix family.",
+  files:["pixonix-store","install.sh","PKGBUILD","README.md","TEST-REPORT.md","LICENSE"]}
 ];
 
 var CATNAMES = {fun:"Fun", tools:"Everyday tools", dev:"Dev tools"};

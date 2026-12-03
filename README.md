@@ -6,7 +6,7 @@ this is an side project of mine all the code is open source, as it is my gift to
 
 ## Get it from the website — no clone needed
 
-**[pixelmob055-cmyk.github.io/Free-random-software](https://pixelmob055-cmyk.github.io/Free-random-software/)** — browse every project and download just the one you want as a .zip, right from your browser. No `git clone` needed. (Ready-built packages you can open with a click are coming later.)
+**[pixelmob055-cmyk.github.io/Free-random-software](https://pixelmob055-cmyk.github.io/Free-random-software/)** — browse every project and download just the one you want as a .zip, right from your browser. No `git clone` needed. Ready-built packages you can open with a click are on the site too, one per project card.
 
 ## What's in here
 
@@ -33,6 +33,7 @@ this is an side project of mine all the code is open source, as it is my gift to
 | **linecount** (`linecount/`) | Count code, comment, and blank lines per language. | `makepkg -si` in its folder |
 | **env-check** (`env-check/`) | What dev tools live on this machine, and which versions. | `makepkg -si` in its folder |
 | **chess-clock** (`chess-clock/`) | A chess clock in your terminal — SPACE slaps the clock, flag falls at zero. | `makepkg -si` in its folder |
+| **Pixonix-store** (`pixonix-store/`) | An isolated, Nix-style installer for Arch packages: per-version rooms in your home folder, swap versions with one command, pacman never touched. Built by opencode from Wren's spec; all 8 acceptance tests pass (see its TEST-REPORT.md). | `makepkg -si` in its folder, or `sudo ./install.sh` |
 
 ## The team
 

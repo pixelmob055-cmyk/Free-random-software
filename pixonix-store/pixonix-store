@@ -1,0 +1,532 @@
+#!/usr/bin/env python3
+"""Pixonix-store 1.0.0 - isolated, Nix-style package installer for Arch package files."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+VERSION = "1.0.0"
+DISPLAY_NAME = "Pixonix-store"
+PREFIX = f"pixonix-store: "
+
+
+class PixonixError(Exception):
+    pass
+
+
+def eprint(msg: str) -> None:
+    sys.stderr.write(f"{PREFIX}{msg}\n")
+
+
+def die(msg: str) -> "None":
+    eprint(msg)
+    raise SystemExit(1)
+
+
+def store_root() -> Path:
+    return Path.home() / ".pixonix-store"
+
+
+def store_dir() -> Path:
+    return store_root() / "store"
+
+
+def profile_bin() -> Path:
+    return store_root() / "profile" / "bin"
+
+
+def state_path() -> Path:
+    return store_root() / "state.json"
+
+
+def tmp_dir() -> Path:
+    return store_root() / f".tmp-{os.getpid()}"
+
+
+def ensure_layout() -> None:
+    store_dir().mkdir(parents=True, exist_ok=True)
+    profile_bin().mkdir(parents=True, exist_ok=True)
+
+
+def load_state() -> dict:
+    p = state_path()
+    if not p.exists():
+        return {"packages": {}}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise PixonixError(f"cannot read state.json: {exc}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("packages"), dict):
+        raise PixonixError("state.json is invalid")
+    return data
+
+
+def save_state(state: dict) -> None:
+    ensure_layout()
+    p = state_path()
+    tmp = p.with_name(f".state-{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(p)
+
+
+def parse_pkginfo(text: str) -> dict:
+    info: dict[str, list[str]] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if " = " not in line:
+            continue
+        key, value = line.split(" = ", 1)
+        key = key.strip()
+        value = value.strip()
+        if not key:
+            continue
+        info.setdefault(key, []).append(value)
+    pkgname = info.get("pkgname", [""])[0]
+    pkgver = info.get("pkgver", [""])[0]
+    arch = info.get("arch", [""])[0]
+    depends = info.get("depend", [])
+    if not pkgname or not pkgver:
+        raise PixonixError("missing pkgname or pkgver in .PKGINFO")
+    return {
+        "pkgname": pkgname,
+        "pkgver": pkgver,
+        "arch": arch,
+        "depends": depends,
+    }
+
+
+def find_extractor() -> list[str]:
+    bsdtar = shutil.which("bsdtar")
+    if bsdtar:
+        return [bsdtar, "-xf"]
+    tar = shutil.which("tar")
+    if tar:
+        return [tar, "-I", "zstd", "-xf"]
+    raise PixonixError("neither bsdtar nor tar -I zstd is available")
+
+
+def safe_rmtree(path: Path) -> None:
+    if path.exists():
+        shutil.rmtree(path)
+
+
+def extract_pkg(pkgfile: Path, dest: Path) -> None:
+    cmd = find_extractor() + [str(pkgfile), "-C", str(dest)]
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    except Exception as exc:
+        raise PixonixError(f"failed to run extractor: {exc}") from exc
+    if proc.returncode != 0:
+        msg = proc.stderr.strip() or proc.stdout.strip() or "extractor failed"
+        raise PixonixError(f"failed to extract package: {msg}")
+
+
+def room_path(pkgname: str, pkgver: str) -> Path:
+    return store_dir() / f"{pkgname}-{pkgver}"
+
+
+def pkg_entry(state: dict, pkgname: str) -> dict | None:
+    return state["packages"].get(pkgname)
+
+
+def ensure_pkg_entry(state: dict, pkgname: str) -> dict:
+    pkgs = state["packages"]
+    if pkgname not in pkgs:
+        pkgs[pkgname] = {"versions": {}, "live": None}
+    return pkgs[pkgname]
+
+
+def version_key(pkgver: str) -> tuple:
+    # Split into numeric/non-numeric chunks for reasonable comparison.
+    import re
+    parts = re.split(r"(\d+)", pkgver)
+    key = []
+    for p in parts:
+        if p.isdigit():
+            key.append((0, int(p)))
+        elif p:
+            key.append((1, p))
+    return tuple(key)
+
+
+def highest_version(versions: dict[str, dict]) -> str | None:
+    if not versions:
+        return None
+    return sorted(versions.keys(), key=version_key)[-1]
+
+
+def link_target_owner(target: Path) -> str | None:
+    # If target is inside store/<pkgname-pkgver>/..., return pkgname-pkgver dir name owner pkg.
+    try:
+        resolved = target.resolve()
+    except Exception:
+        resolved = target.absolute()
+    try:
+        rel = resolved.relative_to(store_dir().resolve())
+    except Exception:
+        return None
+    if not rel.parts:
+        return None
+    room = rel.parts[0]
+    # room is pkgname-pkgver; we can't perfectly split without state, but caller has state.
+    return room
+
+
+def room_pkgname(state: dict, room_name: str) -> str | None:
+    for name, entry in state["packages"].items():
+        for ver, vinfo in entry.get("versions", {}).items():
+            if vinfo.get("room") == room_name:
+                return name
+            if f"{name}-{ver}" == room_name:
+                return name
+    # fallback: parse by checking known package names as prefixes
+    for name in state["packages"]:
+        if room_name == name or room_name.startswith(name + "-"):
+            return name
+    return None
+
+
+def is_same_package_link(state: dict, link: Path, pkgname: str) -> bool:
+    if not link.is_symlink():
+        return False
+    target = Path(os.readlink(link))
+    if not target.is_absolute():
+        target = (link.parent / target)
+    owner_room = link_target_owner(target)
+    if not owner_room:
+        return False
+    owner = room_pkgname(state, owner_room)
+    return owner == pkgname
+
+
+def linked_pkgname(state: dict, link: Path) -> str | None:
+    if not link.is_symlink():
+        return None
+    target = Path(os.readlink(link))
+    if not target.is_absolute():
+        target = (link.parent / target)
+    owner_room = link_target_owner(target)
+    if not owner_room:
+        return None
+    owner = room_pkgname(state, owner_room)
+    if owner:
+        return owner
+    # unknown room; best effort from room name by stripping trailing -version-like? not reliable.
+    return owner_room
+
+
+def collect_room_programs(room: Path) -> list[Path]:
+    bin_dir = room / "usr" / "bin"
+    if not bin_dir.is_dir():
+        return []
+    progs = []
+    for p in sorted(bin_dir.iterdir()):
+        if p.is_file() and not p.is_symlink():
+            progs.append(p)
+        elif p.is_symlink():
+            # symlink in usr/bin - treat as program entry? spec says "regular file"
+            pass
+    return progs
+
+def relink_package(state: dict, pkgname: str, pkgver: str) -> tuple[list[str], list[str]]:
+    entry = pkg_entry(state, pkgname)
+    if not entry or pkgver not in entry.get("versions", {}):
+        raise PixonixError(f"{pkgname} {pkgver} is not installed")
+    room = room_path(pkgname, pkgver)
+    programs = collect_room_programs(room)
+    linked = []
+    warnings = []
+    ensure_layout()
+    for prog in programs:
+        name = prog.name
+        link = profile_bin() / name
+        target = prog
+        if link.exists() or link.is_symlink():
+            if is_same_package_link(state, link, pkgname):
+                try:
+                    if link.is_symlink() or link.exists():
+                        link.unlink()
+                except Exception as exc:
+                    raise PixonixError(f"cannot update link {name}: {exc}") from exc
+                link.symlink_to(target)
+                linked.append(name)
+            else:
+                other = linked_pkgname(state, link) or "another package"
+                warnings.append(f"skipping {name}: already provided by {other}, not overwriting for {pkgname}")
+        else:
+            link.symlink_to(target)
+            linked.append(name)
+    # remove stale links for this package that no longer exist in this version
+    for p in list(profile_bin().iterdir()):
+        if not p.is_symlink():
+            continue
+        if not is_same_package_link(state, p, pkgname):
+            continue
+        if p.name not in [x.name for x in programs]:
+            try:
+                p.unlink()
+            except Exception:
+                pass
+    entry["live"] = pkgver
+    entry["versions"][pkgver]["linked"] = sorted(set(linked))
+    return sorted(set(linked)), warnings
+
+
+def remove_links_for_package(state: dict, pkgname: str) -> None:
+    pb = profile_bin()
+    if not pb.exists():
+        return
+    for p in list(pb.iterdir()):
+        if p.is_symlink() and is_same_package_link(state, p, pkgname):
+            try:
+                p.unlink()
+            except Exception:
+                pass
+
+
+def path_has_profile_bin() -> bool:
+    pb = str(profile_bin())
+    path = os.environ.get("PATH", "")
+    for part in path.split(os.pathsep):
+        if not part:
+            continue
+        try:
+            if str(Path(part).expanduser().resolve()) == str(pb.resolve()):
+                return True
+        except Exception:
+            if part == pb:
+                return True
+    return False
+
+
+def cmd_install(args: list[str]) -> int:
+    if len(args) != 1:
+        raise PixonixError("install requires exactly one .pkg.tar.zst file")
+    pkgfile = Path(args[0])
+    if not pkgfile.exists() or not pkgfile.is_file():
+        raise PixonixError(f"file not found: {pkgfile}")
+    if not pkgfile.name.endswith(".pkg.tar.zst"):
+        raise PixonixError("install expects a file ending in .pkg.tar.zst")
+
+    ensure_layout()
+    state = load_state()
+    scratch = tmp_dir()
+    if scratch.exists():
+        safe_rmtree(scratch)
+    scratch.mkdir(parents=True, exist_ok=False)
+    try:
+        extract_pkg(pkgfile, scratch)
+        pkginfo_path = scratch / ".PKGINFO"
+        if not pkginfo_path.exists() or not pkginfo_path.is_file():
+            raise PixonixError("package is missing .PKGINFO")
+        try:
+            info = parse_pkginfo(pkginfo_path.read_text(encoding="utf-8", errors="replace"))
+        except PixonixError:
+            raise
+        except Exception as exc:
+            raise PixonixError(f"cannot parse .PKGINFO: {exc}") from exc
+
+        pkgname = info["pkgname"]
+        pkgver = info["pkgver"]
+        room = room_path(pkgname, pkgver)
+        if room.exists():
+            raise PixonixError(f"{pkgname} {pkgver} is already installed")
+
+        # remove metadata files from extracted tree before moving into room
+        for meta in [".PKGINFO", ".BUILDINFO", ".MTREE"]:
+            mp = scratch / meta
+            if mp.exists():
+                if mp.is_dir():
+                    shutil.rmtree(mp)
+                else:
+                    mp.unlink()
+
+        room.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(scratch), str(room))
+        scratch = None  # moved
+
+        entry = ensure_pkg_entry(state, pkgname)
+        entry["versions"][pkgver] = {
+            "room": room.name,
+            "arch": info.get("arch", ""),
+            "depends": info.get("depends", []),
+            "linked": [],
+        }
+
+        linked, warnings = relink_package(state, pkgname, pkgver)
+        save_state(state)
+
+        for w in warnings:
+            eprint(w)
+        print(f"installed {pkgname} {pkgver}")
+        if linked:
+            print("runnable: " + ", ".join(linked))
+        else:
+            print("runnable: (no usr/bin programs)")
+        deps = info.get("depends", [])
+        if deps:
+            print(f"needs: {', '.join(deps)} (these come from pacman, as always)")
+        else:
+            print("needs: (none listed) (these come from pacman, as always)")
+        if not path_has_profile_bin():
+            print("fish_add_path ~/.pixonix-store/profile/bin")
+        return 0
+    finally:
+        if scratch is not None and scratch.exists():
+            safe_rmtree(scratch)
+
+def cmd_list(args: list[str]) -> int:
+    if args:
+        raise PixonixError("list takes no arguments")
+    state = load_state()
+    pkgs = state.get("packages", {})
+    if not pkgs:
+        return 0
+    for name in sorted(pkgs.keys()):
+        entry = pkgs[name]
+        versions = entry.get("versions", {})
+        if not versions:
+            continue
+        live = entry.get("live")
+        if live not in versions:
+            live = highest_version(versions)
+        ordered = sorted(versions.keys(), key=version_key)
+        others = [v for v in ordered if v != live]
+        line = f"{name}  {live} *"
+        if others:
+            line += "  [" + ", ".join(others) + "]"
+        print(line)
+    return 0
+
+
+def cmd_switch(args: list[str]) -> int:
+    if len(args) != 2:
+        raise PixonixError("switch requires: <name> <version>")
+    name, version = args[0], args[1]
+    state = load_state()
+    entry = pkg_entry(state, name)
+    if not entry or not entry.get("versions"):
+        raise PixonixError(f"{name} is not installed")
+    versions = entry["versions"]
+    if version not in versions:
+        installed = ", ".join(sorted(versions.keys(), key=version_key))
+        raise PixonixError(f"{name} {version} is not installed; installed versions: {installed}")
+    _, warnings = relink_package(state, name, version)
+    save_state(state)
+    for w in warnings:
+        eprint(w)
+    print(f"switched {name} to {version}")
+    return 0
+
+def cmd_remove(args: list[str]) -> int:
+    if len(args) not in (1, 2):
+        raise PixonixError("remove requires: <name> [<version>]")
+    name = args[0]
+    version = args[1] if len(args) == 2 else None
+    state = load_state()
+    entry = pkg_entry(state, name)
+    if not entry or not entry.get("versions"):
+        raise PixonixError(f"{name} is not installed")
+    versions = entry["versions"]
+
+    if version is not None and version not in versions:
+        raise PixonixError(f"{name} {version} is not installed")
+
+    to_remove = [version] if version is not None else sorted(versions.keys(), key=version_key)
+    live = entry.get("live")
+    if live not in versions:
+        live = highest_version(versions)
+
+    for ver in to_remove:
+        room = store_dir() / versions[ver].get("room", f"{name}-{ver}")
+        safe_rmtree(room)
+        del versions[ver]
+
+    if not versions:
+        remove_links_for_package(state, name)
+        del state["packages"][name]
+        save_state(state)
+        if version is None:
+            print(f"removed {name}")
+        else:
+            print(f"removed {name} {version}")
+        return 0
+
+    # versions remain
+    new_live = live if live in versions else highest_version(versions)
+    entry["live"] = new_live
+    # relink to new live to ensure links point to existing room and stale ones cleaned
+    _, warnings = relink_package(state, name, new_live)
+    save_state(state)
+    for w in warnings:
+        eprint(w)
+    if version is None:
+        print(f"removed {name}")
+    else:
+        if live == version:
+            print(f"removed {name} {version}; links now point to {new_live}")
+        else:
+            print(f"removed {name} {version}")
+    return 0
+
+def print_help() -> None:
+    text = f"""Pixonix-store {VERSION} - isolated, Nix-style package installer for Arch package files
+
+Usage:
+  pixonix-store install <file.pkg.tar.zst>
+  pixonix-store list
+  pixonix-store remove <name> [<version>]
+  pixonix-store switch <name> <version>
+  pixonix-store -version
+  pixonix-store -help
+
+Installs Arch package files into ~/.pixonix-store without sudo.
+"""
+    print(text, end="")
+
+
+def main(argv: list[str]) -> int:
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        raise PixonixError("refusing to run as root; pixonix-store manages a home directory")
+
+    if not argv:
+        print_help()
+        return 0
+
+    cmd = argv[0]
+    if cmd == "-help":
+        print_help()
+        return 0
+    if cmd == "-version":
+        print(f"{DISPLAY_NAME} {VERSION}")
+        return 0
+    if cmd == "install":
+        return cmd_install(argv[1:])
+    if cmd == "list":
+        return cmd_list(argv[1:])
+    if cmd == "remove":
+        return cmd_remove(argv[1:])
+    if cmd == "switch":
+        return cmd_switch(argv[1:])
+    raise PixonixError(f"unknown command: {cmd}")
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except PixonixError as exc:
+        eprint(str(exc))
+        raise SystemExit(1)
+    except KeyboardInterrupt:
+        eprint("interrupted")
+        raise SystemExit(1)
+    except Exception as exc:
+        eprint(f"unexpected error: {exc}")
+        raise SystemExit(1)
