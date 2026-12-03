@@ -1,5 +1,19 @@
 # terminal-toys
 
+```
+$ terminal-toys list
+terminal-toys — pick a toy:
+  pipes     colored pipes crawling across the screen
+  matrix    the green falling-code rain
+  rainbow   paint text in a rolling rainbow
+  maze      the endless self-drawing maze
+  fire      a cozy ASCII fire
+  life      Conway's Game of Life
+  snake     the classic snake game, playable
+  donut     a spinning ASCII donut
+  ...and more. 16 toys in the box.
+```
+
 A box of little terminal goodies.
 
 **Idea:** by pixel mob. **Code:** written by Wren.

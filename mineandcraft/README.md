@@ -1,5 +1,7 @@
 # MineANDcraft
 
+<img src="icon.png" width="160" alt="The MineANDcraft cover art: pixel mob's glitch P">
+
 A Minecraft addon maker. Design an item, draw its icon, and download a real
 `.mcaddon` you can import into Minecraft (Bedrock).
 

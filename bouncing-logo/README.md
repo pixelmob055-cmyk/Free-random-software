@@ -1,5 +1,7 @@
 # Bouncing Logo
 
+<img src="logo.png" width="160" alt="pixel mob's glitch P, the factory default logo">
+
 A real Linux program, not a web page: a logo bounces around a window,
 DVD-style, changes color when it hits a wall, and celebrates when it
 hits the exact corner.
