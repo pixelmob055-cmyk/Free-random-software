@@ -1,0 +1,21 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=pkg-forensics
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Examine an Arch PKGBUILD for danger signs before you build it"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("pkg-forensics.py"
+        "logo.png"
+        "LICENSE")
+sha256sums=('8bbfadc0a2b6f48d73f58e57bf68330c93619f9b307c8f6048a9610bbfeb8846'
+            'f70a823c4a672fdfb878ca2b3e682c9d2ee88e877dbcc8aa05baf21877094afd'
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
+
+package() {
+  install -Dm755 "pkg-forensics.py" "$pkgdir/usr/bin/pkg-forensics"
+  install -Dm644 "logo.png" "$pkgdir/usr/share/pkg-forensics/logo.png"
+  install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
