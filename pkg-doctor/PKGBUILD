@@ -1,0 +1,17 @@
+# Maintainer: pixel mob <pixelmob055@gmail.com>
+pkgname=pkg-doctor
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Give an Arch package build folder a health check before you build it"
+arch=('any')
+url="https://github.com/pixelmob055-cmyk/Free-random-software"
+license=('MIT')
+depends=('python')
+source=("pkg-doctor.py" "LICENSE")
+sha256sums=('06cb87bfa6f1e9312ca69821b0b15b80259d4ff1be221157af7c832550391e71'
+            'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
+
+package() {
+  install -Dm755 "$srcdir/pkg-doctor.py" "$pkgdir/usr/bin/pkg-doctor"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
