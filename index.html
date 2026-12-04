@@ -52,6 +52,15 @@
   footer h2{color:var(--text);font-size:1.1rem;margin:.8rem 0 .3rem}
   footer p{margin:.3rem 0}
   .empty{display:none;text-align:center;color:var(--muted);padding:2rem 0}
+  .card.unstable{border:2px dashed var(--accent2)}
+  .ubadge{font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+    background:var(--accent2);color:#241503;border-radius:999px;padding:.15rem .55rem;margin-left:.5rem}
+  .unstable-box{border:2px dashed var(--accent2);border-radius:14px;
+    padding:1rem 1.2rem 1.2rem;margin:2rem 0 0}
+  .unstable-box h2{margin:.1rem 0 .4rem;font-size:1.3rem;color:var(--accent)}
+  .unstable-box .uintro{color:var(--muted);margin:.2rem 0 .2rem;max-width:740px}
+  .unstable-box .grid{margin-top:.8rem}
+  .unstable-box .empty{padding:1rem 0 .2rem}
 </style>
 </head>
 <body>
@@ -82,6 +91,13 @@
 
   <div class="grid" id="grid"></div>
   <p class="empty" id="empty">Nothing matches that search. Try a shorter word.</p>
+
+  <div class="unstable-box" id="unstable-box">
+    <h2>🧪 Unstable — fresh from the workshop</h2>
+    <p class="uintro">These projects are brand new and <b>not fully tested yet</b> — that's where you come in. Try them, break them, and tell us what happened in <a href="https://github.com/pixelmob055-cmyk/Free-random-software/issues">GitHub Issues</a>. You're the tester. When a project proves itself, it graduates to the stable list above — and Pixel makes the final call on every graduation.</p>
+    <div class="grid" id="ugrid"></div>
+    <p class="empty" id="uempty">Nothing in Unstable matches that search.</p>
+  </div>
 
   <footer>
     <h2>The team</h2>
@@ -120,7 +136,7 @@ var PROJECTS = [
   pkg:"pkg-forensics-1.0.0-1-any.pkg.tar.zst",
   desc:"A small detective for Arch package build files. Run it on a PKGBUILD before you build, and it checks where the downloads come from, whether they're sealed, and whether anything looks sneaky.",
   files:["pkg-forensics.py","PKGBUILD","README.md","LICENSE","logo.png"]},
- {name:"pkg-doctor", slug:"pkg-doctor", ver:"1.0.0", cat:"dev",
+ {name:"pkg-doctor", slug:"pkg-doctor", ver:"1.0.0", cat:"dev", unstable:true,
   desc:"Diagnoses package builds: missing source files, checksum mismatches, stale packages — VERDICT: HEALTHY or SICK.",
   files:["pkg-doctor.py","PKGBUILD","README.md","LICENSE","TEST-REPORT.md"]},
  {name:"pomodoro", slug:"pomodoro", ver:"1.0.0", cat:"tools",
@@ -288,6 +304,7 @@ async function downloadProject(p, btn, status){
 
 /* ---- build the cards ---- */
 var grid = document.getElementById("grid");
+var ugrid = document.getElementById("ugrid");
 PROJECTS.forEach(function(p){
   var card = document.createElement("div");
   card.className = "card";
@@ -296,6 +313,12 @@ PROJECTS.forEach(function(p){
   var top = document.createElement("div");
   top.innerHTML = '<span class="cat"></span>';
   top.querySelector(".cat").textContent = CATNAMES[p.cat];
+  if(p.unstable){
+    card.classList.add("unstable");
+    var badge = document.createElement("span");
+    badge.className = "ubadge"; badge.textContent = "🧪 UNSTABLE";
+    top.appendChild(badge);
+  }
   var h = document.createElement("h3");
   h.textContent = p.name;
   var v = document.createElement("span"); v.className="ver"; v.textContent = p.ver;
@@ -320,7 +343,7 @@ PROJECTS.forEach(function(p){
   btns.appendChild(src);
   card.appendChild(top); card.appendChild(h); card.appendChild(d);
   card.appendChild(btns); card.appendChild(status);
-  grid.appendChild(card);
+  (p.unstable ? ugrid : grid).appendChild(card);
 });
 
 /* ---- search + filter ---- */
@@ -335,6 +358,13 @@ function applyFilter(){
     if(okCat && okQ) shown++;
   });
   document.getElementById("empty").style.display = shown ? "none" : "block";
+  var ushown = 0;
+  Array.prototype.forEach.call(ugrid.children, function(card){
+    var okQ = (!q || card.dataset.text.indexOf(q) !== -1);
+    card.style.display = okQ ? "" : "none";
+    if(okQ) ushown++;
+  });
+  document.getElementById("uempty").style.display = ushown ? "none" : "block";
 }
 document.getElementById("search").addEventListener("input", applyFilter);
 Array.prototype.forEach.call(document.querySelectorAll(".chip"), function(chip){

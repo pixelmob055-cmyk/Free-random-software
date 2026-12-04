@@ -15,7 +15,6 @@ this is an side project of mine all the code is open source, as it is my gift to
 | **MineANDcraft** (`mineandcraft/`) | A Minecraft addon maker that runs in your web browser. Make weapons, items, and food, paint a 16×16 icon, download a real .mcaddon. | [Open the maker](https://pixelmob055-cmyk.github.io/Free-random-software/mineandcraft/) |
 | **Bouncing Logo** (`bouncing-logo/`) | A logo that bounces around a window, DVD-style. The glitch P is the factory default, and it's customizable. | `makepkg -si` in its folder |
 | **pkg-forensics** (`pkg-forensics/`) | A small detective for Arch package build files. Run it on a PKGBUILD before you build, and it checks where the downloads come from, whether they're sealed, and whether anything looks sneaky. | `makepkg -si` in its folder |
-| **pkg-doctor** (`pkg-doctor/`) | 1.0.0 — Diagnoses package builds: missing source files, checksum mismatches, stale packages — VERDICT: HEALTHY or SICK. | `makepkg -si` in its folder |
 | **terminal-toys** (`terminal-toys/`) | A box of 26 little terminal goodies: pipes, matrix rain, rainbow text, maze, fire, the Game of Life, playable snake and breakout, a spinning donut, fireworks, snow, rain, a starfield, a big clock, plasma, an aquarium, a lava lamp, a solar system, fortunes, and more. | `makepkg -si` in its folder |
 | **pomodoro** (`pomodoro/`) | A tiny focus timer for the terminal. | `makepkg -si` in its folder |
 | **passgen** (`passgen/`) | Make passwords, passphrases, and PINs — offline, with real randomness. | `makepkg -si` in its folder |
@@ -36,6 +35,14 @@ this is an side project of mine all the code is open source, as it is my gift to
 | **chess-clock** (`chess-clock/`) | A chess clock in your terminal — SPACE slaps the clock, flag falls at zero. | `makepkg -si` in its folder |
 | **Pixonix-store** (`pixonix-store/`) | An isolated, Nix-style installer for Arch packages: per-version rooms in your home folder, swap versions with one command, pacman never touched. Built by opencode from Wren's spec; all 8 acceptance tests pass (see its TEST-REPORT.md). | `makepkg -si` in its folder, or `sudo ./install.sh` |
 | **Pix Media Player** (`pix-media-player/`) | 1.2.0 — Screen of Death theme family: BSOD, GSOD, PSOD, RSOD, black, and guru join the lineup (13 themes total), on top of 1.1.0's window scaling; local-files-only CLI music player, modular themes/keymaps, mpv underneath. | `makepkg -si` in its folder, or `sudo ./install.sh` |
+
+## 🧪 Unstable
+
+New projects start here. They're fresh from the workshop and **not fully tested yet** — that's where you come in: download one, try it, break it, and report what happened in [Issues](https://github.com/pixelmob055-cmyk/Free-random-software/issues). You're the tester. When a project proves itself, it graduates to the stable list above. Pixel makes the final call on every graduation.
+
+| Project | What it is | How to get it |
+| --- | --- | --- |
+| 🧪 **pkg-doctor** (`pkg-doctor/`) | 1.0.0 — Diagnoses package builds: missing source files, checksum mismatches, stale packages — VERDICT: HEALTHY or SICK. | `makepkg -si` in its folder |
 
 ## The team
 
