@@ -4,7 +4,7 @@ A VLC-versatile music player for the terminal — archinstall-style
 arrow-key menus, an mpv engine, and a brain you can read: one Markdown
 memory file.
 
-**Version:** 1.1.0 · **Command:** `pix-media-player` · **License:** MIT
+**Version:** 1.2.0 · **Command:** `pix-media-player` · **License:** MIT
 
 ## The Privacy Promise
 
@@ -154,9 +154,13 @@ values fall back to defaults, nothing crashes.
 
 ## Themes
 
-Seven themes ship, each a tiny module file: **Ember** (the default —
+Thirteen themes ship, each a tiny module file: **Ember** (the default —
 warm dark, ember orange), **Crimson**, **Leaf**, **Sky**, **Grape**,
-**Rose**, and **Mono**. Switch in Settings → Theme. A theme is just
+**Rose**, and **Mono** — plus the **Screen of Death** family, six themes
+with a sense of humor about fatal errors: **BSOD** (Windows blue),
+**GSOD** (Insider green), **PSOD** (VMware purple), **RSOD** (red),
+**Black Screen** (Windows 11's black), and **Guru Meditation** (Amiga
+red-on-black). Switch in Settings → Theme. A theme is just
 five hex colors plus glyphs — copy one, change the values, drop it in
 `~/.config/pix-media-player/modules/`, and it appears in the list.
 

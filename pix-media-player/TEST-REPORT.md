@@ -288,3 +288,64 @@ be eyeballed headless; pyte renders the line-drawing characters as
 their DEC source letters, so border assertions were made on those
 equivalents (positions exact). The final proof, as ever, is a live
 run on pixel mob's laptop.
+
+## v1.2.0 — the Screen of Death theme family (Dec 3, 2026)
+
+**Ask (pixel mob):** add a Blue Screen of Death skin for the music
+player, plus variations — green, purple, and others. Themes in this
+player are palette-only modules (five hex colors + glyphs; the layout
+never changes per theme), so the whole family is six new files in
+`modules/` and **no engine logic changes** — the engine only gained
+its version strings. New engine sha256:
+`59af89da961c2a0d3416e7f6a12be8ea2a27e8f0b0c2ad154478a43cc9cedece`
+(the change vs 1.1.0 is the three `1.2.0` strings). `modules/mpv.py`
+untouched, still `1a90b01b…`. Version bumped to **1.2.0** (engine
+docstring, `VERSION`, help text, README — including the new family
+line in Themes — PKGBUILD `pkgver=1.2.0`, `pkgrel=1`, sha256sums
+recomputed and machine-verified; `package()` simulated into a
+scratch root: the exact intended tree, now **18** module files).
+**Not published** — local build only, per pixel mob's instruction;
+it ships when he says so.
+
+**The family** (theme ids follow the existing convention — `NAME`,
+`THEME["name"]`, and file stem are one lowercase token, which the
+memory file's theme validator `^[A-Za-z0-9_-]+$` requires; the full
+names live in each module's header comment and the README):
+
+| Theme | bg | text | muted | accent | accent2 | The real screen |
+|---|---|---|---|---|---|---|
+| `bsod` | `#0078D7` | `#FFFFFF` | `#C7E8FF` | `#FFFFFF` | `#7FD4FF` | Windows Blue Screen of Death (modern blue) |
+| `gsod` | `#107C10` | `#FFFFFF` | `#C6EFCE` | `#FFFFFF` | `#7BE382` | Windows Insider Green Screen of Death |
+| `psod` | `#5B2A86` | `#FFFFFF` | `#DCCBF2` | `#FFFFFF` | `#C39BFF` | VMware ESXi Purple Screen of Death |
+| `rsod` | `#A4262C` | `#FFFFFF` | `#F8D7D9` | `#FFFFFF` | `#FF9E9E` | Windows Red Screen of Death |
+| `black` | `#000000` | `#FFFFFF` | `#8C8C8C` | `#FFFFFF` | `#BFBFBF` | Windows 11 Black Screen of Death — pure black/stark white, where Mono is grayscale |
+| `guru` | `#000000` | `#FF0000` | `#C00000` | `#FF0000` | `#FF5252` | Amiga Guru Meditation — red text on black; Crimson only wears red as an accent on near-black |
+
+**Readability:** the selection bar is drawn as the theme's *bg* color
+on its *accent* color (`P_HIGHLIGHT = (bg, accent)`), so the bright
+death screens take a white accent and the bar becomes their own
+color on white — blue-on-white, green-on-white, purple-on-white,
+red-on-white — high contrast, and exactly how those screens feel.
+The Guru's bar is black on red, like its flashing border.
+
+**Tests** (pty + pyte harness, `/tmp/pmp110/test_v120.py`, stub
+backend; tested copy byte-identical to this build tree):
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| T1 | Each new theme: main menu at 80×24 | **PASS** | Menu rendered, frame intact, alive, no traceback — 6/6 themes. |
+| T2 | Each new theme actually applied | **PASS** | Stronger than a screenshot: the raw pty stream's OSC 4 palette definitions (slots 100–104 = bg, text, muted, accent, accent2) match each module's hex palette with max per-channel diff ≤ 1 (ncurses quantizes slightly). pyte's own cell attributes can't show this — it maps the custom slots to the stock xterm cube — so the wire bytes are the evidence. |
+| T3 | Each new theme: now-playing screen | **PASS** | Launched on a fixture track with the calm stub: track shown, palette on the wire matches, no traceback, clean quit — 6/6 themes. |
+| T4 | Settings theme picker lists 13 themes | **PASS** | Real key navigation into Settings → Theme, then → cycled through all values: exactly {black, bsod, crimson, ember, grape, gsod, guru, leaf, mono, psod, rose, rsod, sky}. |
+| T5 | Modules screen shows the family loaded | **PASS** | `✓ bsod (theme, …) — loaded` and likewise gsod, psod, rsod, black, guru — no ⚠/✕, no refusal (the privacy scan passes them; they are pure data, no imports). |
+| R1/R3 | v1.0.1 regression spot checks | **PASS** | Full `test_more.py` re-run against the 1.2.0 engine: **35/35** — R1 abuse backend still on tone1, R2 brake trips and holds, R3 genuine end advances exactly once, R4 Ctrl+C exits 0, R5 `_Ipc` reason filtering, all 7 original themes render, extreme sizes behave. |
+| R6 | Static checks | **PASS** | `py_compile` clean on engine + all 18 modules; `-version` prints exactly `Pix Media Player 1.2.0`; privacy scan of the six new modules: zero network hits (the only scan hits anywhere remain mpv.py's documented local unix socket); run as root → the root refusal, exit 1; real build with no mpv → the exact mpv-missing line, exit 1. |
+
+v1.2.0 suite total: **47/47** (`test_v120.py`) + **35/35**
+(`test_more.py` regression).
+
+**Honest limits:** playback still ran through the stub backend (no
+mpv on the VM — unchanged from every prior version); the OSC 4 wire
+check proves the exact palette values reach the terminal, but how
+they *feel* — especially the Guru's red and the BSOD blue at real
+brightness — is a by-eye judgment only pixel mob's laptop can give.

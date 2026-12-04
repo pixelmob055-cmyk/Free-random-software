@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pix Media Player 1.1.0 — the slim engine.
+"""Pix Media Player 1.2.0 — the slim engine.
 
 A VLC-versatile music player for the terminal: archinstall-style
 arrow-key menus, local files only, fully modular, and a brain you can
@@ -22,7 +22,7 @@ import re
 import sys
 import time
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 DISPLAY_NAME = "Pix Media Player"
 
 PREFIX = "pix-media-player: "
@@ -1652,7 +1652,7 @@ class _QuitSignal(Exception):
 # ----------------------------------------------------------------------
 # Entry point.
 # ----------------------------------------------------------------------
-HELP_TEXT = """Pix Media Player 1.1.0 — a local-files-only music player for the terminal.
+HELP_TEXT = """Pix Media Player 1.2.0 — a local-files-only music player for the terminal.
 
 Usage:
   pix-media-player              open the player

@@ -34,7 +34,7 @@ this is an side project of mine all the code is open source, as it is my gift to
 | **env-check** (`env-check/`) | What dev tools live on this machine, and which versions. | `makepkg -si` in its folder |
 | **chess-clock** (`chess-clock/`) | A chess clock in your terminal — SPACE slaps the clock, flag falls at zero. | `makepkg -si` in its folder |
 | **Pixonix-store** (`pixonix-store/`) | An isolated, Nix-style installer for Arch packages: per-version rooms in your home folder, swap versions with one command, pacman never touched. Built by opencode from Wren's spec; all 8 acceptance tests pass (see its TEST-REPORT.md). | `makepkg -si` in its folder, or `sudo ./install.sh` |
-| **Pix Media Player** (`pix-media-player/`) | 1.1.0 — window scaling: responsive UI that fits any terminal size, live resize, too-small guard; local-files-only CLI music player, modular themes/keymaps, mpv underneath. | `makepkg -si` in its folder, or `sudo ./install.sh` |
+| **Pix Media Player** (`pix-media-player/`) | 1.2.0 — Screen of Death theme family: BSOD, GSOD, PSOD, RSOD, black, and guru join the lineup (13 themes total), on top of 1.1.0's window scaling; local-files-only CLI music player, modular themes/keymaps, mpv underneath. | `makepkg -si` in its folder, or `sudo ./install.sh` |
 
 ## The team
 

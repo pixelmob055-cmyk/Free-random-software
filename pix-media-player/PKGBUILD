@@ -1,6 +1,6 @@
 # Maintainer: pixel mob <pixelmob055@gmail.com>
 pkgname=pix-media-player
-pkgver=1.1.0
+pkgver=1.2.0
 pkgrel=1
 pkgdesc="A VLC-versatile CLI music player: archinstall-style menus, local files only (the privacy promise), fully modular, one readable Markdown memory file"
 arch=('any')
@@ -15,7 +15,7 @@ depends=('python' 'mpv')
 # package() below instead of being named as sources.
 source=("pix-media-player"
         "LICENSE")
-sha256sums=('7eb82c98b8d1a6868d38f979a75e55700a0161e8e092ec31df46476500c99d62'
+sha256sums=('59af89da961c2a0d3416e7f6a12be8ea2a27e8f0b0c2ad154478a43cc9cedece'
             'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {
