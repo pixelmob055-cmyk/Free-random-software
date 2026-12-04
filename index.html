@@ -69,7 +69,7 @@
       <li>Unzip it. Inside is everything: the program, its PKGBUILD, the license, and an INSTALL.txt.</li>
       <li>To install on Arch, open a terminal in that folder and run <code>makepkg -si</code> — the INSTALL.txt walks you through it.</li>
     </ol>
-    <p class="note">Want it even easier? Every card also has a <b>Download package</b> button — a ready-built Arch package (.pkg.tar.zst). Open it with your package installer, or run <code>pacman -U</code> on it. And every file is right there for you to audit first — that's the house rule. In a hurry? <a href="packages/arch%20pack/all-packages-built-2026-12-03.tar.gz">Download all 20 packages at once</a> (one tar.gz bundle).</p>
+    <p class="note">No pre-made packages here — you build it yourself from the PKGBUILD, the Arch way. And every file is right there for you to audit first — that's the house rule. Not sure a build is safe? Run <b>pkg-forensics</b> on the folder before you build; it checks the PKGBUILD for you.</p>
   </div>
 
   <div class="controls">
@@ -311,14 +311,6 @@ PROJECTS.forEach(function(p){
     dl.className = "dl"; dl.textContent = "Download .zip";
     dl.addEventListener("click", function(){ downloadProject(p, dl, status); });
     btns.appendChild(dl);
-  }
-  if(p.pkg){
-    var pk = document.createElement("a");
-    pk.className = "btn"; pk.style.background = "var(--accent)";
-    pk.style.color = "#241503"; pk.style.fontWeight = "700";
-    pk.href = "packages/arch%20pack/" + p.pkg; pk.setAttribute("download","");
-    pk.textContent = "Download package";
-    btns.appendChild(pk);
   }
   var src = document.createElement("a");
   src.className = "btn"; src.href = REPO + p.slug; src.textContent = "Source (audit it)";

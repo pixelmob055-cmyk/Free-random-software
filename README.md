@@ -6,7 +6,7 @@ this is an side project of mine all the code is open source, as it is my gift to
 
 ## Get it from the website — no clone needed
 
-**[pixelmob055-cmyk.github.io/Free-random-software](https://pixelmob055-cmyk.github.io/Free-random-software/)** — browse every project and download just the one you want as a .zip, right from your browser. No `git clone` needed. Ready-built packages you can open with a click are on the site too, one per project card.
+**[pixelmob055-cmyk.github.io/Free-random-software](https://pixelmob055-cmyk.github.io/Free-random-software/)** — browse every project and download just the one you want as a .zip, right from your browser. No `git clone` needed. There are no pre-made packages here — you build it yourself from the project's PKGBUILD with `makepkg -si`, the Arch way. Audit before you build: every file is right there to read, and **pkg-forensics** (below) can check a PKGBUILD for you first.
 
 ## What's in here
 

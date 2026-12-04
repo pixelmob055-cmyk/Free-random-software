@@ -1,19 +1,19 @@
-# Ready-built packages
+# Pre-made packages — retired
 
-These are the finished Arch packages for every project in Free-Random-Software —
-built with `makepkg` from the PKGBUILDs in this repo, so you don't have to build
-them yourself. They live in the **`arch pack`** folder next to this file
-(the whole bundle, `all-packages-built-2026-12-03.tar.gz`, is in there too).
+The ready-built `.pkg.tar.zst` packages that used to live here were removed on
+**December 3, 2026**, by pixel mob's decision. Keeping pre-made binaries fresh
+for every project was more tending than it was worth — and honestly, building
+it yourself is the Arch way.
 
-**To install one:** download its `.pkg.tar.zst` file, then open it with your
-package installer, or run `pacman -U <file>` in a terminal.
-
-**Audit first, like always:** every package was built from the source in this
-repo, and `SHA256SUMS` lets you check your download arrived untouched:
+**How to get the software now:** every project folder in this repo has its own
+PKGBUILD. Download the project (the website hands you a .zip of just that one
+project), then build and install it yourself:
 
 ```
-sha256sum -c SHA256SUMS
+makepkg -si
 ```
 
-Built 2026-12-03 by opencode on pixel mob's laptop, verified by Wren
-(checksums + package contents), from the exact PKGBUILDs in this repo.
+**Audit before you build:** every file is right there to read, and
+`pkg-forensics` (in its own folder in this repo) can check a PKGBUILD for you
+first — where the downloads come from, whether they're sealed, and whether
+anything looks sneaky.
