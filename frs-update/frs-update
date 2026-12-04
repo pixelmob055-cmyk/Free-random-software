@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# frs-update — update every Free-Random-Software package on this machine.
+#
+# What it does, in plain words:
+#   1. Pulls the newest code from GitHub (git pull).
+#   2. Looks at every project folder that has a PKGBUILD.
+#   3. Compares the version in the PKGBUILD with the version pacman
+#      says is installed. If they match, it skips that project.
+#   4. Only the changed ones get rebuilt and installed (makepkg -si).
+#   5. At the end it prints a summary: upgraded / already current / failed.
+#
+# It reads PKGBUILDs as TEXT (grep) — it never runs them to peek inside.
+# Same rule as pkg-forensics: a build file is guilty until proven innocent.
+#
+# Use:  frs-update            (repo at ~/Documents/Free-random-software)
+#       frs-update /path/to/repo
+
+set -u
+
+REPO="${1:-$HOME/Documents/Free-random-software}"
+
+if [ "$(id -u)" -eq 0 ]; then
+  echo "frs-update: don't run me as root — makepkg refuses, and so do I." >&2
+  exit 1
+fi
+
+if [ ! -d "$REPO" ]; then
+  echo "frs-update: I can't find the repo at $REPO" >&2
+  echo "Clone it first:  git clone https://github.com/pixelmob055-cmyk/Free-random-software \"$REPO\"" >&2
+  exit 1
+fi
+
+for tool in git pacman makepkg; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "frs-update: '$tool' is not installed." >&2; exit 1; }
+done
+
+cd "$REPO" || exit 1
+
+echo "==> Getting the newest code…"
+if ! git pull --ff-only; then
+  echo "frs-update: git pull didn't work (offline? changes in the way?) — I'll check the local copy anyway."
+fi
+
+# Read one simple field (pkgname/pkgver/pkgrel) out of a PKGBUILD as text.
+field() {
+  grep -m1 "^$2=" "$1" | cut -d= -f2- | tr -d "\"' " | tr -d '\r'
+}
+
+upgraded=0; current=0; failed=0
+failed_names=""
+
+for dir in */; do
+  pkgbuild="$dir/PKGBUILD"
+  [ -f "$pkgbuild" ] || continue
+
+  name=$(field "$pkgbuild" pkgname)
+  ver=$(field "$pkgbuild" pkgver)
+  rel=$(field "$pkgbuild" pkgrel)
+  [ -n "$name" ] && [ -n "$ver" ] || { echo "?? $dir — couldn't read its PKGBUILD, skipping"; continue; }
+  rel="${rel:-1}"
+  want="$ver-$rel"
+
+  installed=$(pacman -Q "$name" 2>/dev/null | awk '{print $2}')
+
+  if [ "$installed" = "$want" ]; then
+    echo "✓ $name $want — already current"
+    current=$((current + 1))
+    continue
+  fi
+
+  if [ -z "$installed" ]; then
+    echo "==> $name — not installed yet, installing $want…"
+  else
+    echo "==> $name — $installed → $want, upgrading…"
+  fi
+
+  if ( cd "$dir" && makepkg -si --noconfirm ); then
+    upgraded=$((upgraded + 1))
+  else
+    failed=$((failed + 1))
+    failed_names="$failed_names $name"
+    echo "✗ $name — build or install failed (see above); continuing with the rest"
+  fi
+done
+
+echo
+echo "Done. Upgraded/installed: $upgraded · already current: $current · failed: $failed"
+if [ "$failed" -gt 0 ]; then
+  echo "Failed:$failed_names"
+  echo "Tip: run pkg-doctor inside a failed project's folder — it usually knows why."
+  exit 1
+fi
+exit 0
