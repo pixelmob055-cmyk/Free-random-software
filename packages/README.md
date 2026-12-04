@@ -1,5 +1,7 @@
 # Pre-made packages — retired
 
+bye bye pre-made package - pixel
+
 The ready-built `.pkg.tar.zst` packages that used to live here were removed on
 **December 3, 2026**, by pixel mob's decision. Keeping pre-made binaries fresh
 for every project was more tending than it was worth — and honestly, building
