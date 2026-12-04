@@ -28,6 +28,9 @@ terminal-toys — a box of little terminal goodies.
     terminal-toys spiral    a hypnotic spiral
     terminal-toys tron      light cycles racing on their own
     terminal-toys dna       a double helix
+    terminal-toys radar     a sweeping radar with fading blips
+    terminal-toys equalizer music bars that dance to your audio
+    terminal-toys tunnel    flying through a ring tunnel
     terminal-toys fast-fetch your text, fastfetch-style (--color, --rainbow)
     terminal-toys yes       your text, forever, in rainbow letters
     terminal-toys list      show this list
@@ -46,12 +49,12 @@ import random
 import sys
 import time
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 
 TOYS = ("pipes, matrix, rainbow, maze, fire, life, snake, donut, bounce, "
         "snow, rain, stars, clock, plasma, aquarium, fortune, breakout, "
         "fireworks, wave, hack, banner, lava, orbit, spiral, tron, dna, "
-        "fast-fetch, yes")
+        "radar, equalizer, tunnel, fast-fetch, yes")
 
 
 # ----------------------------------------------------------------------
@@ -1441,6 +1444,361 @@ def toy_secret(stdscr):
 
 
 # ----------------------------------------------------------------------
+# radar — a sweeping radar: the beam circles, blips flare as it passes
+# ----------------------------------------------------------------------
+
+RADAR_TRAIL = "█▒░·"  # the beam and its fading wake
+
+
+def _radar_point(cx, cy, radius, angle):
+    """Terminal characters are about twice as tall as wide, so x
+    distances double up to make the circle round."""
+    return (cy + int(round(math.sin(angle) * radius)),
+            cx + int(round(math.cos(angle) * radius * 2)))
+
+
+def toy_radar(stdscr):
+    height, width = stage(stdscr)
+    angle = 0.0
+    blips = []  # [angle, radius fraction, brightness]
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        cy, cx = height // 2, width // 2
+        radius = max(2, min(height // 2 - 1, width // 4))
+        # Fresh contacts appear now and then.
+        if len(blips) < 7 and random.random() < 0.05:
+            blips.append([random.uniform(0, math.tau),
+                          random.uniform(0.15, 0.95), 0.0, False])
+        angle = (angle + 0.09) % math.tau
+        grid = {}
+        # Range rings and cross hairs.
+        for frac in (1.0, 2 / 3, 1 / 3):
+            for step in range(72):
+                y, x = _radar_point(cx, cy, radius * frac, step * math.tau / 72)
+                if 0 <= y < height and 0 <= x < width:
+                    grid[(y, x)] = ("·", curses.color_pair(2))
+        for r in range(1, radius + 1):
+            for a in (0.0, math.pi / 2, math.pi, 3 * math.pi / 2):
+                y, x = _radar_point(cx, cy, r, a)
+                if 0 <= y < height and 0 <= x < width:
+                    grid.setdefault((y, x), ("·", curses.color_pair(2)))
+        # Blips: the passing beam lights them up, then they fade.
+        alive = []
+        for bang, bfrac, bright, lit in blips:
+            diff = (angle - bang) % math.tau
+            if diff < 0.12:
+                bright = 1.0
+                lit = True
+            bright = max(0.0, bright - 0.012)
+            if not lit or bright > 0.0:
+                alive.append([bang, bfrac, bright, lit])
+                y, x = _radar_point(cx, cy, radius * bfrac, bang)
+                if 0 <= y < height and 0 <= x < width:
+                    if bright > 0.6:
+                        grid[(y, x)] = ("●", curses.color_pair(2) | curses.A_BOLD)
+                    elif bright > 0.25:
+                        grid[(y, x)] = ("●", curses.color_pair(2))
+                    else:
+                        grid[(y, x)] = ("·", curses.color_pair(2))
+        blips = alive
+        # The beam itself, with its fading wake behind it.
+        for back in range(10):
+            a = angle - back * 0.055
+            ch = RADAR_TRAIL[min(back // 3, len(RADAR_TRAIL) - 1)]
+            attr = curses.color_pair(2) | (curses.A_BOLD if back < 3 else 0)
+            for r in range(1, radius + 1):
+                y, x = _radar_point(cx, cy, r, a)
+                if 0 <= y < height and 0 <= x < width:
+                    grid[(y, x)] = (ch, attr)
+        stdscr.erase()
+        for (y, x), (ch, attr) in grid.items():
+            try:
+                stdscr.addstr(y, x, ch, attr)
+            except curses.error:
+                pass
+        stdscr.refresh()
+        time.sleep(0.05)
+
+
+# ----------------------------------------------------------------------
+# equalizer — a real music visualizer. It taps whatever the machine
+# is playing (parec or pw-record on the monitor source), FFTs the
+# audio in pure Python, and dances to the actual music. No tap, or
+# no sound? It dances a demo instead and says so in the corner.
+# ----------------------------------------------------------------------
+
+import shutil
+import subprocess
+from array import array
+
+EQ_RATE = 44100   # samples per second from the tap
+EQ_FFT = 1024     # FFT size — modest on purpose (2013 Celeron)
+EQ_MIN_HZ = 30.0
+EQ_MAX_HZ = 16000.0
+EQ_BARS = 12      # frequency bands across (pixel mob's spec)
+EQ_MAX_ROWS = 20  # tallest a bar may grow, in rows (his spec too)
+
+
+def _fft_magnitudes(frame):
+    """Magnitudes of a radix-2 FFT — iterative, pure Python.
+    frame: EQ_FFT numbers. Returns the first EQ_FFT//2 magnitudes."""
+    n = len(frame)
+    a = [complex(v, 0.0) for v in frame]
+    # Bit-reversal shuffle.
+    j = 0
+    for i in range(1, n):
+        bit = n >> 1
+        while j & bit:
+            j ^= bit
+            bit >>= 1
+        j |= bit
+        if i < j:
+            a[i], a[j] = a[j], a[i]
+    size = 2
+    while size <= n:
+        half = size // 2
+        ang = -2.0 * math.pi / size
+        wlen = complex(math.cos(ang), math.sin(ang))
+        for base in range(0, n, size):
+            w = 1.0 + 0.0j
+            for k in range(base, base + half):
+                u = a[k]
+                v = a[k + half] * w
+                a[k] = u + v
+                a[k + half] = u - v
+                w *= wlen
+        size *= 2
+    return [abs(a[i]) for i in range(n // 2)]
+
+
+def _levels_from_pcm(data, bars):
+    """Raw s16le mono PCM bytes -> one level per bar (before
+    auto-gain). Log-spaced bands, Hann window, sqrt compression.
+    A full-volume sine lands near 1.0 in its band."""
+    samples = array("h")
+    samples.frombytes(data[: len(data) // 2 * 2])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    if len(samples) < EQ_FFT:
+        return [0.0] * bars
+    frame = samples[-EQ_FFT:]
+    windowed = [
+        frame[i] * (0.5 - 0.5 * math.cos(2 * math.pi * i / (EQ_FFT - 1)))
+        for i in range(EQ_FFT)
+    ]
+    mags = _fft_magnitudes(windowed)
+    levels = []
+    ratio = EQ_MAX_HZ / EQ_MIN_HZ
+    for b in range(bars):
+        lo = EQ_MIN_HZ * ratio ** (b / bars)
+        hi = EQ_MIN_HZ * ratio ** ((b + 1) / bars)
+        first = max(1, int(lo * EQ_FFT / EQ_RATE))
+        last = min(len(mags) - 1, max(first, int(hi * EQ_FFT / EQ_RATE)))
+        avg = sum(mags[first:last + 1]) / (last + 1 - first)
+        levels.append(math.sqrt(avg) / 3000.0)
+    return levels
+
+
+def _start_tap():
+    """Start a monitor tap. Returns (proc, is_raw_pcm, problem).
+    parec gives raw PCM on stdout — the simple route. pw-record
+    writes a WAV stream instead; the reader skips its header."""
+    parec = shutil.which("parec")
+    if parec:
+        cmd = [parec, "--device=@DEFAULT_MONITOR@", "--format=s16le",
+               "--rate=%d" % EQ_RATE, "--channels=1"]
+        raw = True
+    elif shutil.which("pw-record"):
+        cmd = [shutil.which("pw-record"), "--rate=%d" % EQ_RATE,
+               "--channels=1", "--format=s16", "-"]
+        raw = False
+    else:
+        return None, True, "no audio tap"
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL)
+    except OSError:
+        return None, True, "audio tap would not start"
+    os.set_blocking(proc.stdout.fileno(), False)
+    return proc, raw, None
+
+
+def toy_equalizer(stdscr):
+    height, width = stage(stdscr)
+    proc, raw, problem = _start_tap()
+    status = (problem + " — demo mode") if proc is None else None
+    pcm = bytearray()
+    wav_done = raw
+    live = False
+    started = time.monotonic()
+    gain_peak = 0.001  # auto-gain: running peak, slowly decaying
+    values = []
+    peaks = []
+    targets = []
+    try:
+        while not wants_quit(stdscr):
+            height, width = stdscr.getmaxyx()
+            bars = EQ_BARS
+            if len(values) != bars:
+                values = [0.0] * bars
+                peaks = [0.0] * bars
+                targets = [random.random() for _ in range(bars)]
+            # --- drain the tap (non-blocking) ---------------------
+            if proc is not None and proc.poll() is not None:
+                proc = None
+                live = False
+                status = "tap stopped — demo mode"
+            if proc is not None:
+                try:
+                    while True:
+                        chunk = os.read(proc.stdout.fileno(), 65536)
+                        if not chunk:
+                            break
+                        pcm += chunk
+                except (BlockingIOError, InterruptedError):
+                    pass
+                except OSError:
+                    proc = None
+                    live = False
+                    status = "tap stopped — demo mode"
+                # pw-record sends WAV: skip ahead to the data chunk.
+                if proc is not None and not wav_done:
+                    at = pcm.find(b"data")
+                    if at >= 0:
+                        del pcm[: at + 8]
+                        wav_done = True
+                    elif len(pcm) > 8192:
+                        wav_done = True  # no header after all — go raw
+                if len(pcm) > EQ_FFT * 4:
+                    del pcm[: len(pcm) - EQ_FFT * 4]
+            # --- levels: live audio if we can hear it, else demo --
+            if proc is not None and wav_done and len(pcm) >= EQ_FFT * 2:
+                raw_levels = _levels_from_pcm(bytes(pcm[-EQ_FFT * 2:]), bars)
+                frame_max = max(raw_levels) if raw_levels else 0.0
+                if frame_max > 0.03:
+                    live = True
+                    status = None
+                if live:
+                    gain_peak = max(frame_max, gain_peak * 0.995, 0.001)
+                    for i in range(bars):
+                        shown = min(1.0, raw_levels[i] / gain_peak)
+                        # Fast attack, slower fall — bars feel alive.
+                        if shown > values[i]:
+                            values[i] = shown
+                        else:
+                            values[i] = max(shown, values[i] - 0.06)
+            if not live:
+                if (status is None and proc is not None
+                        and time.monotonic() - started > 2.0):
+                    status = "no audio heard — demo mode"
+                for i in range(bars):
+                    if abs(values[i] - targets[i]) < 0.06:
+                        targets[i] = random.random()
+                    values[i] += (targets[i] - values[i]) * 0.25
+            # The cap jumps up with the bar, then falls slowly.
+            for i in range(bars):
+                peaks[i] = max(values[i], peaks[i] - 0.008)
+            # --- draw ----------------------------------------------
+            # 12 bars, at most 20 rows tall; on a shorter terminal
+            # the ceiling shrinks to fit. Bars sit in even slots
+            # with a gap, centered: at 80 columns each bar is 5
+            # wide and the dozen of them span 72 columns.
+            rows = max(1, min(EQ_MAX_ROWS, height - 1))
+            slot = max(1, width // bars)
+            bar_w = max(1, slot - 1)
+            x0 = max(0, (width - slot * bars) // 2)
+            stdscr.erase()
+            for i in range(bars):
+                x = x0 + i * slot
+                level = int(values[i] * rows)
+                for j in range(level):
+                    y = height - 1 - j
+                    frac = j / rows
+                    if frac < 0.55:
+                        attr = curses.color_pair(2)          # green lows
+                    elif frac < 0.8:
+                        attr = curses.color_pair(3)          # yellow mids
+                    else:
+                        attr = curses.color_pair(1) | curses.A_BOLD  # red tops
+                    try:
+                        stdscr.addstr(y, x, "█" * bar_w, attr)
+                    except curses.error:
+                        pass
+                peak_y = height - 1 - int(peaks[i] * rows)
+                if 0 <= peak_y < height:
+                    try:
+                        stdscr.addstr(peak_y, x, "▀" * bar_w,
+                                      curses.color_pair(7) | curses.A_BOLD)
+                    except curses.error:
+                        pass
+            if status:
+                try:
+                    stdscr.addstr(0, 0, status[: max(1, width - 1)],
+                                  curses.color_pair(3))
+                except curses.error:
+                    pass
+            stdscr.refresh()
+            time.sleep(0.05)
+    finally:
+        if proc is not None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=1)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+
+# ----------------------------------------------------------------------
+# tunnel — flying through rings that rush out from the center
+# ----------------------------------------------------------------------
+
+TUNNEL_CHARS = "·:+*#"  # dim far away, bright up close
+
+
+def toy_tunnel(stdscr):
+    height, width = stage(stdscr)
+    phases = [i / 6 for i in range(6)]  # rings spread through the tunnel
+    spin = 0.0
+    while not wants_quit(stdscr):
+        height, width = stdscr.getmaxyx()
+        cy, cx = height // 2, width // 2
+        max_r = max(2.0, min(height / 2, width / 4))
+        spin += 0.02
+        phases = [(p + 0.006) % 1.0 for p in phases]
+        grid = {}
+        for p in phases:
+            # Rings accelerate as they come at you: radius grows as p².
+            radius = max(0.6, p * p * max_r)
+            idx = min(len(TUNNEL_CHARS) - 1, int(p * len(TUNNEL_CHARS)))
+            pair = [4, 6, 5, 2, 3][idx % 5]
+            attr = curses.color_pair(pair) | (curses.A_BOLD if p > 0.6 else 0)
+            steps = max(10, int(radius * 10))
+            for s in range(steps):
+                a = spin + s * math.tau / steps
+                # Dashed rings: gaps swirl as the tunnel turns.
+                if (a * 6 + p * 9) % 2.2 < 0.8:
+                    continue
+                y = cy + int(round(math.sin(a) * radius))
+                x = cx + int(round(math.cos(a) * radius * 2))
+                if 0 <= y < height and 0 <= x < width:
+                    grid[(y, x)] = (TUNNEL_CHARS[idx], attr)
+        # The glow at the end of the tunnel.
+        if 0 <= cy < height and 0 <= cx < width:
+            grid[(cy, cx)] = ("✦", curses.color_pair(7) | curses.A_BOLD)
+        stdscr.erase()
+        for (y, x), (ch, attr) in grid.items():
+            try:
+                stdscr.addstr(y, x, ch, attr)
+            except curses.error:
+                pass
+        stdscr.refresh()
+        time.sleep(0.03)
+
+
+# ----------------------------------------------------------------------
 # The toy box lid: argument handling
 # ----------------------------------------------------------------------
 
@@ -1467,6 +1825,9 @@ SCREEN_TOYS = {
     "spiral": toy_spiral,
     "tron": toy_tron,
     "dna": toy_dna,
+    "radar": toy_radar,
+    "equalizer": toy_equalizer,
+    "tunnel": toy_tunnel,
     "secret": toy_secret,  # easter egg — deliberately not in TOYS or list
 }
 
@@ -1532,6 +1893,9 @@ def main():
         print("  spiral    a hypnotic spiral")
         print("  tron      light cycles racing on their own")
         print("  dna       a double helix")
+        print("  radar     a sweeping radar with fading blips")
+        print("  equalizer music bars that dance to your audio")
+        print("  tunnel    flying through a ring tunnel")
         print("  fast-fetch  your text, fastfetch-style (--color NAME, --rainbow)")
         print("  yes       your text, forever, in rainbow letters")
         print("Screen toys quit with Q or Ctrl+C (hack quits with Esc).")

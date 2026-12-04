@@ -11,10 +11,17 @@ terminal-toys — pick a toy:
   life      Conway's Game of Life
   snake     the classic snake game, playable
   donut     a spinning ASCII donut
-  ...and more. 26 toys in the box.
+  ...and more. 29 toys in the box.
 ```
 
 A box of little terminal goodies.
+
+**New in 1.4.0:** three new toys — `radar` (a sweeping radar with
+fading blips), `equalizer` (a real music visualizer: it taps the
+system's playing audio with parec/pw-record and dances to the
+actual music — no tap or no sound and it dances a demo instead,
+saying so in the corner), and `tunnel` (flying through a ring
+tunnel).
 
 **Idea:** by pixel mob. **Code:** written by Wren.
 Part of [Free-Random-Software](https://github.com/pixelmob055-cmyk/Free-random-software). MIT license.
@@ -48,6 +55,9 @@ terminal-toys orbit     a little solar system
 terminal-toys spiral    a hypnotic spiral
 terminal-toys tron      light cycles racing on their own
 terminal-toys dna       a double helix
+terminal-toys radar     a sweeping radar with fading blips
+terminal-toys equalizer music bars that dance to your audio
+terminal-toys tunnel    flying through a ring tunnel
 terminal-toys fast-fetch your text, fastfetch-style
 terminal-toys yes       your text, forever, in rainbow letters
 terminal-toys list      show the toy list
