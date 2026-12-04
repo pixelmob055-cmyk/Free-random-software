@@ -23,7 +23,7 @@ try:
 except ImportError:
     sys.exit("bouncing-logo: tkinter is missing - install the 'tk' package")
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 # Factory settings. Anything in the config file overrides these;
 # command-line flags override the config file.
@@ -34,6 +34,7 @@ FACTORY = {
     "background": "black",
     "fullscreen": False,
     "corner_text": "PERFECT CORNER!",
+    "show_corner_count": True,
 }
 
 # The last-resort fallback art: a chunky pixel P (pixel mob's mark),
@@ -86,6 +87,8 @@ def load_settings():
             settings["corner_text"] = raw["corner_text"]
         if raw.get("fullscreen", "").lower() in ("yes", "true", "1", "on"):
             settings["fullscreen"] = True
+        if raw.get("corner_count", "").lower() in ("no", "false", "0", "off"):
+            settings["show_corner_count"] = False
         try:
             settings["speed"] = float(raw["speed"])
         except (KeyError, ValueError):
@@ -124,6 +127,9 @@ class Bouncer:
         self.color_step = 0
         self.tag = "logo"
         self.corner_text_id = None
+        self.corner_hits = 0
+        self.corner_count_id = None
+        self._corner_latched = False
         self.fullscreen = settings["fullscreen"]
 
         root.title("Bouncing Logo")
@@ -148,6 +154,12 @@ class Bouncer:
             self.canvas.create_image(60, 60, image=self.photo, anchor="nw", tags=self.tag)
         else:
             self.draw_pixel_p(settings["size"])
+
+        if settings["show_corner_count"]:
+            self.corner_count_id = self.canvas.create_text(
+                10, 8, anchor="nw", text="Corners: 0", fill="white",
+                font=("sans", 12, "bold"), tags="cornercount",
+            )
 
         root.bind("<q>", lambda _e: root.destroy())
         root.bind("<Escape>", lambda _e: root.destroy())
@@ -192,6 +204,11 @@ class Bouncer:
             x0, y0, x1, y1 = box
             w = self.canvas.winfo_width()
             h = self.canvas.winfo_height()
+            if w <= 1 or h <= 1:
+                # The window is not mapped yet (Tk reports 1x1 until it
+                # is), so nothing can really bounce. Wait for a real size.
+                self.root.after(16, self.tick)
+                return
             hit_x = hit_y = False
             if x0 + self.dx < 0 or x1 + self.dx > w:
                 self.dx = -self.dx
@@ -200,8 +217,17 @@ class Bouncer:
                 self.dy = -self.dy
                 hit_y = True
             self.canvas.move(self.tag, self.dx, self.dy)
+            # A corner only counts on the step that lands in it. The latch
+            # keeps one corner visit from being counted again on later
+            # steps while the logo is still pressed into that corner.
+            corner_now = hit_x and hit_y
+            corner_event = corner_now and not self._corner_latched
+            if corner_now:
+                self._corner_latched = True
+            else:
+                self._corner_latched = False
             if hit_x or hit_y:
-                self.on_bounce(hit_x and hit_y)
+                self.on_bounce(corner_event)
         self.root.after(16, self.tick)
 
     def on_bounce(self, corner):
@@ -210,11 +236,19 @@ class Bouncer:
         for item in self.canvas.find_withtag("bgblock"):
             self.canvas.itemconfigure(item, fill=RAINBOW[self.color_step])
         if corner:
+            self.corner_hits += 1
+            if self.corner_count_id is not None:
+                self.canvas.itemconfigure(
+                    self.corner_count_id, text=f"Corners: {self.corner_hits}"
+                )
+            text = self.settings["corner_text"]
+            if self.settings["show_corner_count"]:
+                text = f"{text} ×{self.corner_hits}"
             if self.corner_text_id is not None:
                 self.canvas.delete(self.corner_text_id)
             self.corner_text_id = self.canvas.create_text(
                 self.canvas.winfo_width() // 2, self.canvas.winfo_height() // 2,
-                text=self.settings["corner_text"], fill="white",
+                text=text, fill="white",
                 font=("sans", 28, "bold"),
             )
             self.root.after(900, self.clear_corner)
@@ -236,6 +270,7 @@ def main():
     parser.add_argument("--size", type=int, help="logo size in pixels")
     parser.add_argument("--background", help="window background color, e.g. black or #101018")
     parser.add_argument("--fullscreen", action="store_true", help="fill the whole screen")
+    parser.add_argument("--no-corner-count", action="store_true", help="hide the corner-hit counter")
     parser.add_argument("-version", action="version", version=f"bouncing-logo {VERSION}")
     args = parser.parse_args()
 
@@ -250,6 +285,8 @@ def main():
         settings["background"] = args.background
     if args.fullscreen:
         settings["fullscreen"] = True
+    if args.no_corner_count:
+        settings["show_corner_count"] = False
 
     root = tk.Tk()
 

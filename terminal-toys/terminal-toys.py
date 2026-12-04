@@ -49,7 +49,7 @@ import random
 import sys
 import time
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 
 TOYS = ("pipes, matrix, rainbow, maze, fire, life, snake, donut, bounce, "
         "snow, rain, stars, clock, plasma, aquarium, fortune, breakout, "
@@ -1532,11 +1532,15 @@ import subprocess
 from array import array
 
 EQ_RATE = 44100   # samples per second from the tap
-EQ_FFT = 1024     # FFT size — modest on purpose (2013 Celeron)
+EQ_FFT = 512      # FFT size — half the 1.4.0 window, half the lag
 EQ_MIN_HZ = 30.0
 EQ_MAX_HZ = 16000.0
 EQ_BARS = 12      # frequency bands across (pixel mob's spec)
 EQ_MAX_ROWS = 20  # tallest a bar may grow, in rows (his spec too)
+EQ_FRAME = 1.0 / 30.0  # ~30 fps (was ~20) — beats land sooner
+EQ_FALL = 0.09    # bar fall per frame — quick, so beats read as beats
+EQ_PEAK_FALL = 0.011  # peak-cap fall per frame — a touch quicker too
+EQ_LATENCY_MS = 25    # low-latency ask for the tap, where supported
 
 
 def _fft_magnitudes(frame):
@@ -1599,44 +1603,54 @@ def _levels_from_pcm(data, bars):
     return levels
 
 
-def _start_tap():
-    """Start a monitor tap. Returns (proc, is_raw_pcm, problem).
-    parec gives raw PCM on stdout — the simple route. pw-record
-    writes a WAV stream instead; the reader skips its header."""
+def _start_tap(low_latency=True):
+    """Start a monitor tap. Returns (proc, is_raw_pcm, problem,
+    used_low_latency). parec gives raw PCM on stdout — the simple
+    route, and it takes a --latency-msec ask so the sound arrives
+    with less delay. pw-record writes a WAV stream instead; the
+    reader skips its header."""
     parec = shutil.which("parec")
+    used_ll = False
     if parec:
         cmd = [parec, "--device=@DEFAULT_MONITOR@", "--format=s16le",
                "--rate=%d" % EQ_RATE, "--channels=1"]
+        if low_latency:
+            cmd.append("--latency-msec=%d" % EQ_LATENCY_MS)
+            used_ll = True
         raw = True
     elif shutil.which("pw-record"):
         cmd = [shutil.which("pw-record"), "--rate=%d" % EQ_RATE,
                "--channels=1", "--format=s16", "-"]
         raw = False
     else:
-        return None, True, "no audio tap"
+        return None, True, "no audio tap", False
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL)
     except OSError:
-        return None, True, "audio tap would not start"
+        return None, True, "audio tap would not start", False
     os.set_blocking(proc.stdout.fileno(), False)
-    return proc, raw, None
+    return proc, raw, None, used_ll
 
 
 def toy_equalizer(stdscr):
     height, width = stage(stdscr)
-    proc, raw, problem = _start_tap()
+    proc, raw, problem, tap_ll = _start_tap()
     status = (problem + " — demo mode") if proc is None else None
     pcm = bytearray()
     wav_done = raw
     live = False
     started = time.monotonic()
+    tap_started = started  # when the current tap process was spawned
+    tap_bytes = 0          # bytes heard from the current tap
+    ll_retried = False     # the no-low-latency retry happens once
     gain_peak = 0.001  # auto-gain: running peak, slowly decaying
     values = []
     peaks = []
     targets = []
     try:
         while not wants_quit(stdscr):
+            frame_start = time.monotonic()
             height, width = stdscr.getmaxyx()
             bars = EQ_BARS
             if len(values) != bars:
@@ -1645,9 +1659,26 @@ def toy_equalizer(stdscr):
                 targets = [random.random() for _ in range(bars)]
             # --- drain the tap (non-blocking) ---------------------
             if proc is not None and proc.poll() is not None:
-                proc = None
-                live = False
-                status = "tap stopped — demo mode"
+                # A tap that dies instantly, having said nothing,
+                # may simply hate the low-latency flag (older parec
+                # builds vary) — retry once without it before
+                # giving up to demo mode.
+                if (tap_ll and not ll_retried and tap_bytes == 0
+                        and time.monotonic() - tap_started < 1.5):
+                    ll_retried = True
+                    proc, raw, problem, tap_ll = _start_tap(
+                        low_latency=False)
+                    wav_done = raw
+                    tap_started = time.monotonic()
+                    started = tap_started
+                    status = None
+                    if proc is None:
+                        status = (problem + " — demo mode") if problem \
+                            else "tap stopped — demo mode"
+                else:
+                    proc = None
+                    live = False
+                    status = "tap stopped — demo mode"
             if proc is not None:
                 try:
                     while True:
@@ -1655,6 +1686,7 @@ def toy_equalizer(stdscr):
                         if not chunk:
                             break
                         pcm += chunk
+                        tap_bytes += len(chunk)
                 except (BlockingIOError, InterruptedError):
                     pass
                 except OSError:
@@ -1682,11 +1714,13 @@ def toy_equalizer(stdscr):
                     gain_peak = max(frame_max, gain_peak * 0.995, 0.001)
                     for i in range(bars):
                         shown = min(1.0, raw_levels[i] / gain_peak)
-                        # Fast attack, slower fall — bars feel alive.
+                        # Instant attack, quick fall — a beat hits
+                        # the bar the frame it lands, and the bar
+                        # is back down in time for the next one.
                         if shown > values[i]:
                             values[i] = shown
                         else:
-                            values[i] = max(shown, values[i] - 0.06)
+                            values[i] = max(shown, values[i] - EQ_FALL)
             if not live:
                 if (status is None and proc is not None
                         and time.monotonic() - started > 2.0):
@@ -1695,9 +1729,10 @@ def toy_equalizer(stdscr):
                     if abs(values[i] - targets[i]) < 0.06:
                         targets[i] = random.random()
                     values[i] += (targets[i] - values[i]) * 0.25
-            # The cap jumps up with the bar, then falls slowly.
+            # The cap jumps up with the bar, then falls — a touch
+            # quicker than it used to, to keep up with the bars.
             for i in range(bars):
-                peaks[i] = max(values[i], peaks[i] - 0.008)
+                peaks[i] = max(values[i], peaks[i] - EQ_PEAK_FALL)
             # --- draw ----------------------------------------------
             # 12 bars, at most 20 rows tall; on a shorter terminal
             # the ceiling shrinks to fit. Bars sit in even slots
@@ -1738,7 +1773,11 @@ def toy_equalizer(stdscr):
                 except curses.error:
                     pass
             stdscr.refresh()
-            time.sleep(0.05)
+            # Pace to ~30 fps, counting the time the frame itself
+            # took, so the rate holds steady instead of drifting.
+            delay = EQ_FRAME - (time.monotonic() - frame_start)
+            if delay > 0:
+                time.sleep(delay)
     finally:
         if proc is not None:
             try:

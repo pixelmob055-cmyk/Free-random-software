@@ -1,6 +1,6 @@
 # Maintainer: pixel mob <pixelmob055@gmail.com>
 pkgname=passgen
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="Make passwords, passphrases, and PINs — offline, with real randomness"
 arch=('any')
@@ -8,7 +8,7 @@ url="https://github.com/pixelmob055-cmyk/Free-random-software"
 license=('MIT')
 depends=('python')
 source=("passgen.py" "LICENSE")
-sha256sums=('483bb51af3a045923a3a1725a38f501c1b0d0e9a312d77e1e3dbcb669772e84d'
+sha256sums=('23ce0b27d65d8ef1407b39fdd3a9c5ccdaacf3e0c4fc339b3bdc1935fb29471b'
             'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {

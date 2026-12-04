@@ -16,6 +16,11 @@ terminal-toys — pick a toy:
 
 A box of little terminal goodies.
 
+**New in 1.4.1:** the `equalizer` reacts faster — a half-size FFT
+window (512 points), ~30 frames a second, a low-latency ask to
+the audio tap, and quicker bar and peak-cap falls, so beats land
+the moment they play.
+
 **New in 1.4.0:** three new toys — `radar` (a sweeping radar with
 fading blips), `equalizer` (a real music visualizer: it taps the
 system's playing audio with parec/pw-record and dances to the

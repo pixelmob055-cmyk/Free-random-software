@@ -1,6 +1,6 @@
 # Maintainer: pixel mob <pixelmob055@gmail.com>
 pkgname=pomodoro
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="A tiny focus timer for the terminal"
 arch=('any')
@@ -8,7 +8,7 @@ url="https://github.com/pixelmob055-cmyk/Free-random-software"
 license=('MIT')
 depends=('python')
 source=("pomodoro.py" "LICENSE")
-sha256sums=('8ac47fa6e2ac830976309d8f7dbb6763dfb3cb37cc576c46418ba482b77798f8'
+sha256sums=('3d5a4ccc4b14823e5fb999ec3f85cffedebe3b2ed00c8dd2b3d4335bbc96b466'
             'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {

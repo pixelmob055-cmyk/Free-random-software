@@ -4,6 +4,7 @@ morse — talk in dots and dashes.
 
     morse hello world       text to morse
     morse -d .... . .-..    morse back to text
+    morse --quiz            practice quiz: read the dots, type the letter
 
 One file, Python standard library only. Works on any Arch machine.
 
@@ -11,9 +12,10 @@ Part of Free-Random-Software:
     https://github.com/pixelmob055-cmyk/Free-random-software
 Idea by pixel mob. Code by Wren. MIT license.
 """
+import random
 import sys
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 CODE = {
     "A": ".-", "B": "-...", "C": "-.-.", "D": "-..", "E": ".", "F": "..-.",
@@ -28,6 +30,8 @@ CODE = {
     ":": "---...", "=": "-...-", "+": ".-.-.", "@": ".--.-.",
 }
 BACK = {v: k for k, v in CODE.items()}
+WORDS = ["SOS", "HELLO", "CAT", "DOG", "SUN", "MOON", "CODE", "TREE",
+         "FISH", "BIRD"]
 
 
 def encode(text):
@@ -49,6 +53,35 @@ def decode(text):
     return "".join(out).strip()
 
 
+def quiz():
+    letters = [ch for ch in CODE if ch.isalpha()]
+    score = streak = answered = 0
+    print("morse quiz — type what each pattern says. Ctrl+C to stop.")
+    try:
+        while True:
+            if answered == 10:
+                print("words round — now whole words!")
+            if answered < 10:
+                answer = random.choice(letters)
+                pattern = CODE[answer]
+            else:
+                answer = random.choice(WORDS)
+                pattern = encode(answer)
+            guess = input(pattern + "  > ").strip().upper()
+            answered += 1
+            if guess == answer:
+                score += 1
+                streak += 1
+                print(f"right! score {score}  streak {streak}")
+            else:
+                streak = 0
+                print(f"nope — that was {answer}. score {score}  streak {streak}")
+    except (EOFError, KeyboardInterrupt):
+        print()
+    print(f"quiz over — score {score} right out of {answered}")
+    return 0
+
+
 def main():
     args = sys.argv[1:]
     if args and args[0] in ("-version", "--version"):
@@ -57,6 +90,8 @@ def main():
     if not args:
         print("morse: usage: morse your words | morse -d .... . .-..")
         return 1
+    if args[0] in ("-q", "--quiz"):
+        return quiz()
     if args[0] in ("-d", "--decode"):
         if len(args) < 2:
             print("morse: -d needs some dots and dashes")

@@ -7,7 +7,12 @@ Talk in dots and dashes, both directions.
 ```
 morse hello world
 morse -d '... --- ...'
+morse --quiz
 ```
+
+`--quiz` is a practice quiz: it shows a pattern, you type the letter.
+After 10 letters it moves on to whole words. Ctrl+C ends it and
+prints your final score.
 
 ## Install
 

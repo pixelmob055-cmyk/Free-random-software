@@ -1,6 +1,6 @@
 # Maintainer: pixel mob <pixelmob055@gmail.com>
 pkgname=morse
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="Talk in dots and dashes, both directions"
 arch=('any')
@@ -8,7 +8,7 @@ url="https://github.com/pixelmob055-cmyk/Free-random-software"
 license=('MIT')
 depends=('python')
 source=("morse.py" "LICENSE")
-sha256sums=('e9fb5e2839c380ed6fcc4f74faef2362e38a91599191d68e9741ef8e4d08a532'
+sha256sums=('6725fc08b14f7c167df339bf9d237662be30d2cb5a145cc2b8df7bb385b0e06e'
             'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
 package() {

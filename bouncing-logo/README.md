@@ -4,7 +4,9 @@
 
 A real Linux program, not a web page: a logo bounces around a window,
 DVD-style, changes color when it hits a wall, and celebrates when it
-hits the exact corner.
+hits the exact corner — and since 1.2.0 it keeps count: a little
+"Corners: N" tally sits in the top-left of the window, and the
+celebration flash shows the running total too.
 
 **Art:** by pixel mob — his glitch **P**, included in the package as `logo.png`. **Code:** written by Wren.
 
@@ -47,13 +49,16 @@ size = 300
 background = #101018
 fullscreen = no
 corner_text = PERFECT CORNER!
+corner_count = yes
 ```
 
 Leave a line out and that setting stays factory. A typo can't break
 anything — a bad value is ignored and the factory setting is used.
 
 Command-line flags (`--image`, `--speed`, `--size`, `--background`,
-`--fullscreen`) beat the settings file for that one run.
+`--fullscreen`) beat the settings file for that one run. Don't want the
+corner counter? Set `corner_count = no` in the settings file, or pass
+`--no-corner-count` for one run.
 
 While it runs, these keys work too:
 

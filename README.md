@@ -12,19 +12,19 @@ this is an side project of mine all the code is open source, as it is my gift to
 
 | Project | What it is | How to get it |
 | --- | --- | --- |
-| **MineANDcraft** (`mineandcraft/`) | A Minecraft addon maker that runs in your web browser. Make weapons, items, and food, paint a 16×16 icon, download a real .mcaddon. | [Open the maker](https://pixelmob055-cmyk.github.io/Free-random-software/mineandcraft/) |
-| **Bouncing Logo** (`bouncing-logo/`) | A logo that bounces around a window, DVD-style. The glitch P is the factory default, and it's customizable. | `makepkg -si` in its folder |
+| **MineANDcraft** (`mineandcraft/`) | A Minecraft addon maker that runs in your web browser. Make weapons, items, food, and now blocks, paint a 16×16 icon, download a real .mcaddon. | [Open the maker](https://pixelmob055-cmyk.github.io/Free-random-software/mineandcraft/) |
+| **Bouncing Logo** (`bouncing-logo/`) | 1.2.0 — A logo that bounces around a window, DVD-style, now counting perfect corner hits. The glitch P is the factory default, and it's customizable. | `makepkg -si` in its folder |
 | **pkg-forensics** (`pkg-forensics/`) | A small detective for Arch package build files. Run it on a PKGBUILD before you build, and it checks where the downloads come from, whether they're sealed, and whether anything looks sneaky. | `makepkg -si` in its folder |
-| **terminal-toys** (`terminal-toys/`) | 1.4.0 — A box of 29 little terminal goodies: pipes, matrix rain, rainbow text, maze, fire, the Game of Life, playable snake and breakout, a spinning donut, fireworks, snow, rain, a starfield, a big clock, plasma, an aquarium, a lava lamp, a solar system, fortunes, a radar, a tunnel, and an equalizer that visualizes your real music. | `makepkg -si` in its folder |
-| **pomodoro** (`pomodoro/`) | A tiny focus timer for the terminal. | `makepkg -si` in its folder |
-| **passgen** (`passgen/`) | Make passwords, passphrases, and PINs — offline, with real randomness. | `makepkg -si` in its folder |
+| **terminal-toys** (`terminal-toys/`) | 1.4.1 — A box of 29 little terminal goodies: pipes, matrix rain, rainbow text, maze, fire, the Game of Life, playable snake and breakout, a spinning donut, fireworks, snow, rain, a starfield, a big clock, plasma, an aquarium, a lava lamp, a solar system, fortunes, a radar, a tunnel, and a faster equalizer that visualizes your real music. | `makepkg -si` in its folder |
+| **pomodoro** (`pomodoro/`) | 1.1.0 — A tiny focus timer for the terminal, now with long breaks and a daily tally. | `makepkg -si` in its folder |
+| **passgen** (`passgen/`) | 1.1.0 — Make passwords, PINs, and word-based passphrases — offline, with real randomness. | `makepkg -si` in its folder |
 | **notebox** (`notebox/`) | A shoebox for little notes, kept in one plain text file. | `makepkg -si` in its folder |
-| **disk-detective** (`disk-detective/`) | Find where your disk space went. | `makepkg -si` in its folder |
+| **disk-detective** (`disk-detective/`) | 1.1.0 — Find where your disk space went — now hunts down your biggest files. | `makepkg -si` in its folder |
 | **file-renamer** (`file-renamer/`) | Rename a pile of files with one pattern, safely — dry run first. | `makepkg -si` in its folder |
 | **text-tools** (`text-tools/`) | A pocket knife for text: count, sort, uniq, reverse, and more. | `makepkg -si` in its folder |
 | **sys-snapshot** (`sys-snapshot/`) | Your machine on one screen, in plain words. | `makepkg -si` in its folder |
 | **dice-roller** (`dice-roller/`) | Roll tabletop dice without finding the physical ones. | `makepkg -si` in its folder |
-| **morse** (`morse/`) | Talk in dots and dashes, both directions. | `makepkg -si` in its folder |
+| **morse** (`morse/`) | 1.1.0 — Talk in dots and dashes, both directions — now with a quiz mode to practice. | `makepkg -si` in its folder |
 | **snapdir** (`snapdir/`) | Take a timestamped snapshot of a folder before you break it. | `makepkg -si` in its folder |
 | **syntax-check** (`syntax-check/`) | Check syntax for Python, JSON, bash, JavaScript, C, Lua, and fish files — using each language's own tool. | `makepkg -si` in its folder |
 | **indent-fix** (`indent-fix/`) | A careful formatter: whitespace only, dry run first. | `makepkg -si` in its folder |

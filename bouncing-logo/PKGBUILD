@@ -1,6 +1,6 @@
 # Maintainer: pixel mob <pixelmob055@gmail.com>
 pkgname=bouncing-logo
-pkgver=1.1.0
+pkgver=1.2.0
 pkgrel=1
 pkgdesc="A logo that bounces around a window, DVD-style"
 arch=('any')
@@ -10,7 +10,7 @@ depends=('python' 'tk')
 source=("bouncing-logo.py"
         "logo.png"
         "LICENSE")
-sha256sums=('554e3932fe17e24bf27925ab024ddfa0f614bc3bbc5eef17179567a083ad56dc'
+sha256sums=('00e43dcaacf6e13987de628559cc9271b3067390029fc7afb628172b2a3b1712'
             '41a9dd101f994f6773beb86ffe9121ff0ee347aabf9d3097cc3bcd2e897014d1'
             'c3a08d707aef210627761c9e8e6780f5be4ed0ea8507d67cab78e0754c6e495e')
 
