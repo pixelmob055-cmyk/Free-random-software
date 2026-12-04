@@ -4,7 +4,7 @@ A VLC-versatile music player for the terminal — archinstall-style
 arrow-key menus, an mpv engine, and a brain you can read: one Markdown
 memory file.
 
-**Version:** 1.0.1 · **Command:** `pix-media-player` · **License:** MIT
+**Version:** 1.1.0 · **Command:** `pix-media-player` · **License:** MIT
 
 ## The Privacy Promise
 
@@ -122,6 +122,15 @@ all in plain Markdown you can open and read. It looks like this:
 There is no other config, cache, or database. If the file ever gets
 corrupted, the player starts fresh and rewrites a valid one — it never
 crashes over its own brain.
+
+## Window size
+
+The interface fits your terminal, live. The frame caps at 100 columns
+and centers on wide windows, uses the full width on narrow ones, and
+re-lays itself out the moment you resize — progress bar, lists, and
+all. Long song names and paths are cut short with a "…" instead of
+spilling over the frame. Shrink the window below 48×12 and the player
+politely asks for a bigger window instead of drawing a broken frame.
 
 ## Configuring it — two ways
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pix Media Player 1.0.1 — the slim engine.
+"""Pix Media Player 1.1.0 — the slim engine.
 
 A VLC-versatile music player for the terminal: archinstall-style
 arrow-key menus, local files only, fully modular, and a brain you can
@@ -22,7 +22,7 @@ import re
 import sys
 import time
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 DISPLAY_NAME = "Pix Media Player"
 
 PREFIX = "pix-media-player: "
@@ -40,6 +40,15 @@ MSG_NO_ENGINE = PREFIX + "no playback engine module was found"
 END_ARM_TIMEOUT = 3.0
 FAST_END_SECONDS = 2.0
 FAST_END_LIMIT = 3
+
+# Responsive layout (v1.1.0): every draw computes the frame from the
+# live terminal size. The frame caps at MAX_FRAME_W columns and
+# centers on wide terminals; narrow terminals use the full width.
+# Below MIN_COLS x MIN_ROWS the player shows a plain "window too
+# small" message instead of a squashed, overlapping frame.
+MIN_COLS = 48
+MIN_ROWS = 12
+MAX_FRAME_W = 100
 
 AUDIO_EXTS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav", ".aac", ".wma", ".aiff"}
 URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://")
@@ -278,6 +287,19 @@ def fmt_time(seconds):
     return "%d:%02d" % (seconds // 60, seconds % 60)
 
 
+def ellipsize(text, width):
+    """Fit text into width columns; when it has to be cut, end it with
+    an ellipsis so the reader can see it continues — never overflow,
+    never wrap."""
+    if width <= 0:
+        return ""
+    if len(text) <= width:
+        return text
+    if width == 1:
+        return "…"
+    return text[: width - 1] + "…"
+
+
 # ----------------------------------------------------------------------
 # The module loader.
 # ----------------------------------------------------------------------
@@ -512,6 +534,13 @@ def init_theme_colors(theme):
 class Player:
     def __init__(self, stdscr, memory, records, effective, start_file=None, extra_dir=None):
         self.win = stdscr
+        # Frame geometry for the current draw, set by draw() before any
+        # helper runs: _fx is the frame's left edge on the real window,
+        # _fh the window height. All _add() coordinates are
+        # frame-relative. Zero height = "nothing drawn yet", which makes
+        # every _add() a safe no-op.
+        self._fx = 0
+        self._fh = 0
         self.memory = memory
         self.records = records
         self.effective = effective
@@ -701,41 +730,100 @@ class Player:
         return self.meta_cache[path]
 
     # -- drawing -----------------------------------------------------------
-    def _add(self, y, x, text, attr, maxx):
-        if y < 0 or x >= maxx:
+    def _add(self, y, x, text, attr, maxx, ellipsis=False):
+        """Write text at frame-relative (y, x), clipped at frame-relative
+        maxx. Every write is bounds-guarded twice — by the arithmetic
+        here and by the curses.error net — so no terminal size can make
+        a draw raise. With ellipsis=True an over-long text ends in "…"
+        instead of being cut mid-word. Returns the next free x
+        (frame-relative), for chained writes on one line."""
+        if y < 0 or y >= self._fh:
             return x
-        text = text[: max(0, maxx - x)]
+        room = maxx - x
+        if room <= 0:
+            return x
+        if len(text) > room:
+            text = ellipsize(text, room) if ellipsis else text[:room]
         if not text:
             return x
         try:
-            self.win.addstr(y, x, text, attr)
+            self.win.addstr(y, self._fx + x, text, attr)
         except curses.error:
             pass
         return x + len(text)
+
+    def _draw_border(self, h, fw):
+        """The frame: a box fw columns wide starting at column self._fx,
+        drawn piece by piece (not win.box(), which always spans the
+        whole window) so the frame can cap and center. Fully guarded."""
+        win = self.win
+        x0 = self._fx
+        try:
+            win.hline(0, x0 + 1, curses.ACS_HLINE, fw - 2)
+            win.hline(h - 1, x0 + 1, curses.ACS_HLINE, fw - 2)
+            win.vline(1, x0, curses.ACS_VLINE, h - 2)
+            win.vline(1, x0 + fw - 1, curses.ACS_VLINE, h - 2)
+            win.addch(0, x0, curses.ACS_ULCORNER)
+            win.addch(0, x0 + fw - 1, curses.ACS_URCORNER)
+            win.addch(h - 1, x0, curses.ACS_LLCORNER)
+            try:
+                win.addch(h - 1, x0 + fw - 1, curses.ACS_LRCORNER)
+            except curses.error:
+                pass  # the bottom-right cell often refuses the write
+        except curses.error:
+            pass
+
+    def _draw_too_small(self, h, w):
+        """Below the minimum usable size: a plain centered note instead
+        of a squashed frame. Written with addnstr under a curses.error
+        net, so even a 1x1 terminal cannot crash this."""
+        lines = [
+            PREFIX + "window too small",
+            "resize to at least %dx%d" % (MIN_COLS, MIN_ROWS),
+        ]
+        y = max(0, (h - len(lines)) // 2)
+        for line in lines:
+            if y >= h:
+                break
+            x = max(0, (w - len(line)) // 2)
+            try:
+                self.win.addnstr(y, x, line, max(0, w - x),
+                                 curses.color_pair(P_MUTED))
+            except curses.error:
+                pass
+            y += 1
 
     def draw(self):
         win = self.win
         h, w = win.getmaxyx()
         win.erase()
-        try:
-            win.box()
-        except curses.error:
-            pass
+        if w < MIN_COLS or h < MIN_ROWS:
+            self._draw_too_small(h, w)
+            win.refresh()
+            return
+        # The frame: capped at MAX_FRAME_W and centered on wide
+        # terminals, full width (minus nothing) on narrow ones. All
+        # _draw_* helpers receive the frame width as their `w` and work
+        # in frame-relative coordinates; _add() applies the offset.
+        fw = min(w, MAX_FRAME_W)
+        self._fx = (w - fw) // 2
+        self._fh = h
+        self._draw_border(h, fw)
         header = " %s " % self.memory.get("header_text")
-        self._add(0, 2, header, curses.color_pair(P_MUTED), w - 1)
+        self._add(0, 2, header, curses.color_pair(P_MUTED), fw - 1, ellipsis=True)
         if self.mode == "settings":
-            self._draw_settings(h, w)
+            self._draw_settings(h, fw)
         elif self.mode == "modules":
-            self._draw_modules(h, w)
+            self._draw_modules(h, fw)
         elif self.mode == "pins":
-            self._draw_pins(h, w)
+            self._draw_pins(h, fw)
         else:
-            self._draw_main(h, w)
+            self._draw_main(h, fw)
         if self.prompt is not None:
             label = self.prompt["label"] + self.prompt["text"]
-            self._add(h - 3, 2, label, curses.color_pair(P_ACCENT2), w - 2)
+            self._add(h - 3, 2, label, curses.color_pair(P_ACCENT2), fw - 2)
             try:
-                win.move(h - 3, min(w - 2, 2 + len(label)))
+                win.move(h - 3, self._fx + min(fw - 2, 2 + len(label)))
             except curses.error:
                 pass
         win.refresh()
@@ -749,9 +837,11 @@ class Player:
             meta = self.song_title(self.current)
             title = meta.get("title") or os.path.basename(self.current)
             x = self._add(y, 2, g["note"] + " ", curses.color_pair(P_ACCENT), w - 2)
-            x = self._add(y, x, title, curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
+            x = self._add(y, x, title, curses.color_pair(P_TEXT) | curses.A_BOLD,
+                          w - 2, ellipsis=True)
             if meta.get("artist"):
-                x = self._add(y, x, " — " + meta["artist"], curses.color_pair(P_MUTED), w - 2)
+                x = self._add(y, x, " — " + meta["artist"], curses.color_pair(P_MUTED),
+                              w - 2, ellipsis=True)
             pos = self._safe_position()
             if pos is not None:
                 self.last_pos = pos
@@ -767,7 +857,9 @@ class Player:
             self._add(y, x, "  %s  [%s]" % (timetext, state), curses.color_pair(P_MUTED), w - 2)
             y += 1
             if self.memory.get_bool("show_progress"):
-                total = inner_w - 2
+                # The track follows the frame's inner width, whatever
+                # the terminal size is this draw.
+                total = max(2, inner_w - 2)
                 if dur:
                     filled = int((self.last_pos / dur) * (total - 1)) if dur > 0 else 0
                 else:
@@ -780,7 +872,7 @@ class Player:
                 y += 1
         else:
             self._add(y, 2, "Nothing playing — pick a song.",
-                      curses.color_pair(P_MUTED), w - 2)
+                      curses.color_pair(P_MUTED), w - 2, ellipsis=True)
             y += 1
         # Status / missing-dir notes / search line.
         status = self.status
@@ -790,7 +882,7 @@ class Player:
             status = "Search: %s" % self.filter_text
         elif self.filter_text:
             status = "Filter: %s (Esc clears)" % self.filter_text
-        self._add(h - 3, 2, status, curses.color_pair(P_ACCENT2), w - 2)
+        self._add(h - 3, 2, status, curses.color_pair(P_ACCENT2), w - 2, ellipsis=True)
         # Hints.
         if self.memory.get_bool("show_hints") and self.keymap is not None:
             x = 2
@@ -820,22 +912,26 @@ class Player:
                 if selected:
                     self._add(ry, 1, " " * (w - 2), curses.color_pair(P_HIGHLIGHT), w - 1)
                     self._add(ry, 2, ("♪ " if playing else "") + label,
-                              curses.color_pair(P_HIGHLIGHT) | curses.A_BOLD, w - 2)
+                              curses.color_pair(P_HIGHLIGHT) | curses.A_BOLD,
+                              w - 2, ellipsis=True)
                 elif playing:
-                    self._add(ry, 2, "♪ " + label, curses.color_pair(P_ACCENT), w - 2)
+                    self._add(ry, 2, "♪ " + label, curses.color_pair(P_ACCENT),
+                              w - 2, ellipsis=True)
                 else:
-                    self._add(ry, 2, label, curses.color_pair(P_TEXT), w - 2)
+                    self._add(ry, 2, label, curses.color_pair(P_TEXT),
+                              w - 2, ellipsis=True)
             else:
                 label = row.get("glyph", "") + " " + row.get("text", "")
                 if selected:
                     self._add(ry, 1, " " * (w - 2), curses.color_pair(P_HIGHLIGHT), w - 1)
                     self._add(ry, 2, label,
-                              curses.color_pair(P_HIGHLIGHT) | curses.A_BOLD, w - 2)
+                              curses.color_pair(P_HIGHLIGHT) | curses.A_BOLD,
+                              w - 2, ellipsis=True)
                 else:
                     x = self._add(ry, 2, row.get("glyph", ""),
                                   curses.color_pair(P_ACCENT2), w - 2)
                     self._add(ry, x + 1, row.get("text", ""),
-                              curses.color_pair(P_TEXT), w - 2)
+                              curses.color_pair(P_TEXT), w - 2, ellipsis=True)
 
 
     # -- settings ---------------------------------------------------------
@@ -882,8 +978,12 @@ class Player:
     def _draw_settings(self, h, w):
         self._add(1, 2, "Settings", curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
         self._add(h - 2, 2, "↑↓ move · ←/→ change · Esc back",
-                  curses.color_pair(P_MUTED), w - 2)
+                  curses.color_pair(P_MUTED), w - 2, ellipsis=True)
         rows = self.settings_rows()
+        # The value column sits at 34 on a wide frame and slides left
+        # as the frame narrows, so values stay readable at 48 columns
+        # instead of being clipped to a few characters.
+        vx = min(34, max(22, w - 16))
         top, bottom = 3, h - 4
         height = max(1, bottom - top + 1)
         if self.settings_sel < 0:
@@ -904,13 +1004,17 @@ class Player:
                 label, value = row["label"], self._setting_display(row)
             if selected:
                 self._add(ry, 1, " " * (w - 2), curses.color_pair(P_HIGHLIGHT), w - 1)
-                self._add(ry, 2, label, curses.color_pair(P_HIGHLIGHT) | curses.A_BOLD, w - 2)
+                self._add(ry, 2, label, curses.color_pair(P_HIGHLIGHT) | curses.A_BOLD,
+                          vx - 1, ellipsis=True)
                 if value:
-                    self._add(ry, 34, value, curses.color_pair(P_HIGHLIGHT), w - 2)
+                    self._add(ry, vx, value, curses.color_pair(P_HIGHLIGHT),
+                              w - 2, ellipsis=True)
             else:
-                self._add(ry, 2, label, curses.color_pair(P_TEXT), w - 2)
+                self._add(ry, 2, label, curses.color_pair(P_TEXT),
+                          vx - 1, ellipsis=True)
                 if value:
-                    self._add(ry, 34, value, curses.color_pair(P_MUTED), w - 2)
+                    self._add(ry, vx, value, curses.color_pair(P_MUTED),
+                              w - 2, ellipsis=True)
 
     def _draw_modules(self, h, w):
         self._add(1, 2, "Modules", curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
@@ -933,7 +1037,7 @@ class Player:
             attr = curses.color_pair(P_HIGHLIGHT) if selected else curses.color_pair(P_TEXT)
             if selected:
                 self._add(ry, 1, " " * (w - 2), attr, w - 1)
-            self._add(ry, 2, line, attr, w - 2)
+            self._add(ry, 2, line, attr, w - 2, ellipsis=True)
 
     def _draw_pins(self, h, w):
         self._add(1, 2, "Pins", curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
@@ -954,7 +1058,7 @@ class Player:
             attr = curses.color_pair(P_HIGHLIGHT) if selected else curses.color_pair(P_TEXT)
             if selected:
                 self._add(ry, 1, " " * (w - 2), attr, w - 1)
-            self._add(ry, 2, label, attr, w - 2)
+            self._add(ry, 2, label, attr, w - 2, ellipsis=True)
 
     # -- applying settings --------------------------------------------------
     def apply_setting(self, key):
@@ -1286,6 +1390,11 @@ class Player:
 
     # -- key handling ---------------------------------------------------------------
     def _token(self, code):
+        if code == curses.KEY_RESIZE:
+            # Handled in run(); never let it fall through to the chr()
+            # path below — chr(KEY_RESIZE) is a printable character
+            # ('ƚ'), which used to land in prompt text on every resize.
+            return None
         if code in (curses.KEY_UP,):
             return "UP"
         if code in (curses.KEY_DOWN,):
@@ -1472,6 +1581,15 @@ class Player:
                 code = win.getch()
                 if code == -1:
                     continue
+                if code == curses.KEY_RESIZE:
+                    # The terminal changed size mid-run: drop every
+                    # stale cell and let the next draw lay out from the
+                    # fresh getmaxyx() — no artifacts, no restart.
+                    try:
+                        win.clear()
+                    except curses.error:
+                        pass
+                    continue
                 token = self._token(code)
                 if token is None:
                     continue
@@ -1534,7 +1652,7 @@ class _QuitSignal(Exception):
 # ----------------------------------------------------------------------
 # Entry point.
 # ----------------------------------------------------------------------
-HELP_TEXT = """Pix Media Player 1.0.1 — a local-files-only music player for the terminal.
+HELP_TEXT = """Pix Media Player 1.1.0 — a local-files-only music player for the terminal.
 
 Usage:
   pix-media-player              open the player

@@ -193,3 +193,98 @@ the intended tree (engine at `usr/bin/pix-media-player` mode 755,
 all 12 modules and the LICENSE at mode 644, every file's sha256
 identical to its source). A confirming `makepkg -si` on the laptop
 is still the final proof.
+
+## v1.1.0 — the UI scales with the terminal window (Dec 3, 2026)
+
+**Ask (pixel mob):** make the interface support scaling — the UI
+should fit the terminal window, live — or say plainly if that is
+unstable. Verdict: it is not unstable; it is built and tested below.
+Only the engine changed (`modules/` untouched, `mpv.py` still
+`1a90b01b…`). New engine sha256:
+`7eb82c98b8d1a6868d38f979a75e55700a0161e8e092ec31df46476500c99d62`.
+Version bumped to **1.1.0** (engine docstring, `VERSION`, help text,
+README, PKGBUILD `pkgver=1.1.0`, `pkgrel=1`, sha256sums recomputed —
+both sums machine-verified, and `package()` simulated into a scratch
+root producing the exact intended tree; `install.sh` also exercised
+with a throwaway PREFIX). **Not published** — per the stable policy
+this ships only after pixel mob's laptop test.
+
+**What the v1.0.1 code did about terminal size (the audit):**
+
+- `draw()` read `getmaxyx()` fresh on every draw and the engine
+  redraws every 250 ms tick, so layout loosely followed the size —
+  but the frame was `win.box()` on the whole screen: always the
+  **full terminal width**, no cap, no centering. On a 200-column
+  window the menu sprawled across all 200 columns.
+- `_add()` clipped over-long text by slicing — a hard mid-word cut,
+  **no ellipsis** — and never checked `y` against the height (the
+  `curses.error` net caught the fallout).
+- The Settings screen drew values at a **fixed column 34**: at 40
+  columns a value had ~4 visible characters.
+- List windowing (scroll-follow) already existed on all four list
+  screens; the progress bar already scaled with the full width.
+- **KEY_RESIZE was not handled — and worse, it leaked.** A resize
+  makes `getch()` return `curses.KEY_RESIZE` (410); `_token()`'s
+  fallthrough turned that into `chr(410)` = `'ƚ'`, a printable
+  character, so resizing **while a text prompt was open typed a `ƚ`
+  into the prompt** (and into the search filter while searching).
+- **No minimum-size guard:** at small sizes the status line, hints,
+  and list rows overlapped and the header was hard-clipped. (No crash
+  at 40×10 — the try/except nets held — but the frame was a mess.)
+
+**What changed (engine only):**
+
+- **Responsive frame:** `draw()` computes the frame from the live
+  size on every draw — `fw = min(w, 100)`, centered
+  (`x0 = (w − fw) // 2`); narrow terminals use the full width. The
+  border is drawn piece by piece (`hline`/`vline`/`addch`, guarded)
+  instead of `win.box()`, and every `_draw_*` helper works in
+  frame-relative coordinates with `_add()` applying the offset, so
+  the main menu, song list, Settings, Modules, Pins, and prompts all
+  lay out inside the frame. No hard-coded content widths remain
+  (the Settings value column now sits at `min(34, max(22, w − 16))`).
+- **Progress bar:** the track length follows the frame's inner width
+  (`max(2, inner_w − 2)`), verified 76 cells at 80 cols and 96 at a
+  capped 100-col frame in a 200-col window.
+- **Truncation:** song names, the now-playing title/artist, the
+  status line, header text, Settings labels/values, Modules lines,
+  and Pins labels now end in "…" when cut (`ellipsize()`), never
+  overflow and never wrap into the border.
+- **Live resize:** `KEY_RESIZE` is intercepted in `run()` — the
+  window is cleared and the next draw lays out from the fresh size;
+  `_token()` also refuses it defensively (the `ƚ` leak is gone).
+- **Too-small guard:** below 48×12 the player draws a plain centered
+  two-line message — `pix-media-player: window too small` /
+  `resize to at least 48x12` — instead of a frame. `_add()` is now
+  bounds-guarded by arithmetic (y-range and room checks) on top of
+  the existing `curses.error` net.
+- Preserved: all 7 themes, both keymaps, settings, the privacy rule
+  (scan still clean), and every v1.0.1 skip fix (regression suite
+  below).
+
+**Tests (same pty/stub method as before; screens scraped with pyte;
+the tested engine copy is byte-identical to the build tree):**
+
+| # | Test | Result | Evidence |
+| --- | --- | --- | --- |
+| S1 | Sizes 200×50, 120×40, 80×24, 60×20, 48×12: frame geometry (cap + centering), menu visible, selection moves, clean quit | **PASS** (25/25 checks) | Corners at the computed (fw, x0) at every size — e.g. fw=100, x0=50 at 200 cols; x0=10 at 120 cols; full width at ≤100 cols. No traceback anywhere. |
+| S2 | 40×10 (below minimum) | **PASS** | Both too-small lines rendered, centered; no frame; keys still safe; clean quit. |
+| S3 | Settings at 60×20 and 48×12 | **PASS** | Screen reached by real key navigation; Volume row shows its value `70` at both widths (previously clipped to ~4 chars at narrow widths); no traceback. |
+| S4 | Progress track scales | **PASS** | Track run measured on the rendered screen: 76 cells at 80×24, 96 cells at 200×50 (100-col frame). |
+| S5 | Mid-run resize 80×24 → 120×40 → 40×10 → 80×24 | **PASS** | Frame re-centers at the new size, old corner gone (no stale artifacts), too-small message at 40×10, menu fully restored on the way back. |
+| S6 | Resize *during* a text prompt (add directory) | **PASS** | Prompt survives a resize to 100×30, the typed path is accepted (`Added /tmp/pmp110/extra`, persisted to the memory file), and no `ƚ` appears anywhere — the old KEY_RESIZE leak is fixed. |
+| S7 | All 7 themes render at 80×24 | **PASS** | ember, crimson, leaf, sky, grape, rose, mono: menu rendered, clean quit, no traceback. (Colors still can't be eyeballed headless — same honesty note as test 9.) |
+| S8 | Absurd sizes 20×5, 12×4, 30×3, plus 47×12 / 48×11 just below the minimum | **PASS** | Too-small message where it fits; where even the message cannot fit (20 cols < the 34-char line) the player still runs and quits cleanly — survival, not prettiness, is the guarantee there. |
+| R1–R5 | v1.0.1 regression suite re-run against the 1.1.0 engine | **PASS** | R1 abuse backend: still on tone1 after 7 s. R2 instant-end: brake tripped, holds on tone3, exact brake line rendered. R3 genuine end: advanced exactly once to tone2, no brake. R4 Ctrl+C inside a 30 s backend wait: exit 0, no traceback. R5 shipped `_Ipc._handle`: stop/quit/redirect ignored, eof/error counted. |
+| R6 | Static checks | **PASS** | `py_compile` clean on engine + all 12 modules; `-version` prints exactly `Pix Media Player 1.1.0`; privacy scan of engine + modules: zero hits; run as root → the root refusal, exit 1; real build with no mpv → the exact mpv-missing line, exit 1. |
+
+Harness and captures: `/tmp/pmp110/` on the build VM (`rig.py`,
+`test_ui.py` — 56/56 checks, `test_more.py` — 35/35 checks, stub
+backend in `build/modules/mpv.py`, fixtures in `fixtures/`).
+
+**Honest limits:** playback still ran through the stub backend (no
+mpv on the VM — unchanged from v1.0.0/v1.0.1); rendered colors can't
+be eyeballed headless; pyte renders the line-drawing characters as
+their DEC source letters, so border assertions were made on those
+equivalents (positions exact). The final proof, as ever, is a live
+run on pixel mob's laptop.
