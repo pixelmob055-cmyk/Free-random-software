@@ -7,6 +7,7 @@ Every tool in Free-Random-Software is plain Python 3 — the programs themselves
 | [`arch/`](arch/) | Arch, Manjaro, EndeavourOS, Garuda — the home distro |
 | [`debian-ubuntu/`](debian-ubuntu/) | Debian, Ubuntu, Mint, Pop!_OS, elementary |
 | [`fedora/`](fedora/) | Fedora, RHEL, Rocky, Alma |
+| [`opensuse/`](opensuse/) | openSUSE Leap and Tumbleweed |
 
 **On any distro besides Arch**, the install is the same three steps:
 

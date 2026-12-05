@@ -10,7 +10,7 @@ this is an side project of mine all the code is open source, as it is my gift to
 
 ## Not on Arch? There's a folder for your distro
 
-The tools themselves are plain Python 3 — they run on any Linux distro. Only the installing differs, so [`distros/`](distros/) has a folder per distro family — **Debian/Ubuntu and Fedora** — each with an installer made for that distro (Arch is already covered by the PKGBUILDs above). Open your distro's folder, run `./install.sh`, done. On a distro that isn't listed yet? The tools still run straight from their folders with `python3` — and open an Issue naming your distro if you'd like a folder for it.
+The tools themselves are plain Python 3 — they run on any Linux distro. Only the installing differs, so [`distros/`](distros/) has a folder per distro family — **Debian/Ubuntu, Fedora, and openSUSE** — each with an installer made for that distro (Arch is already covered by the PKGBUILDs above). Open your distro's folder, run `./install.sh`, done. On a distro that isn't listed yet? The tools still run straight from their folders with `python3` — and open an Issue naming your distro if you'd like a folder for it.
 
 ## What's in here
 
