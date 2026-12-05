@@ -8,6 +8,10 @@ this is an side project of mine all the code is open source, as it is my gift to
 
 **[pixelmob055-cmyk.github.io/Free-random-software](https://pixelmob055-cmyk.github.io/Free-random-software/)** — browse every project and download just the one you want as a .zip, right from your browser. No `git clone` needed. There are no pre-made packages here — you build it yourself from the project's PKGBUILD with `makepkg -si`, the Arch way. Audit before you build: every file is right there to read, and **pkg-forensics** (below) can check a PKGBUILD for you first.
 
+## Not on Arch? There's a folder for your distro
+
+The tools themselves are plain Python 3 — they run on any Linux distro. Only the installing differs, so [`distros/`](distros/) has a folder per distro family — **Debian/Ubuntu and Fedora** — each with an installer made for that distro (Arch is already covered by the PKGBUILDs above). Open your distro's folder, run `./install.sh`, done. On a distro that isn't listed yet? The tools still run straight from their folders with `python3` — and open an Issue naming your distro if you'd like a folder for it.
+
 ## What's in here
 
 | Project | What it is | How to get it |
