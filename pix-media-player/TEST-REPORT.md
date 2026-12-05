@@ -349,3 +349,78 @@ mpv on the VM — unchanged from every prior version); the OSC 4 wire
 check proves the exact palette values reach the terminal, but how
 they *feel* — especially the Guru's red and the BSOD blue at real
 brightness — is a by-eye judgment only pixel mob's laptop can give.
+
+## v1.3.0 — tags for every format, A-B repeat, module precedence (Dec 5, 2026)
+
+**Ask (pixel mob):** add more features while Wren is away; feature
+choice delegated. The spec (line 7) already says metadata is read from
+inside the files and lists richer tag reading as a v2 candidate, and
+it marks file playlists and an equalizer **out of scope** — so this
+release adds two small, local, engine-appropriate things instead.
+
+### 1. Tag readers beyond mp3
+
+`modules/mpv.py`'s `metadata()` now understands the formats a real
+library is in:
+
+| Format | Container read | Reader |
+|---|---|---|
+| `.mp3` | ID3v2 | `_read_id3` (unchanged) |
+| `.flac` | metadata block type 4 | `_read_flac` → `_vorbis_fields` |
+| `.ogg`, `.oga` | first Ogg pages, `\x03vorbis` packet | `_read_ogg` |
+| `.opus` | first Ogg pages, `OpusTags` packet | same |
+| `.m4a`, `.m4b`, `.mp4` | `moov/udta/meta/ilst` atoms | `_read_mp4` |
+
+All pure Python, standard library only, opening only the local file.
+Unknown extensions, tagless files, truncated headers and plain
+garbage all answer `{}` — the player falls back to the file name and
+never raises into the UI. `mpv.py` new sha256:
+`282822c0114736e191e0240ce87ff1ba4a076bde198bb46d5026289b2e10acf4`.
+
+### 2. A-B repeat
+
+Engine-level, working in both shipped keymaps: **`[`** marks A at the
+current position, **`]`** marks B (and jumps straight back to A),
+**`\`** clears. The tick loop jumps back to A whenever playback
+reaches B; markers are drawn on the now-playing line and reset
+automatically when a different track starts. It is a practice loop —
+nothing is written to the file or to the memory file.
+
+The engine touches the backend only through the existing contract
+(`seek(delta)`, `position()`), so any engine module gets A-B for free.
+New engine sha256:
+`c14cf5a209d265c6643b89fc4eab1f4a28fc215942e1f30dc6bf68bea665c4e5`.
+
+### 3. Module precedence fix (found by the tests)
+
+While testing the checkout, the installed 1.2.0 modules in
+`/usr/share/pix-media-player/modules/` were loaded *after* the
+checkout's own `modules/`, silently overriding the new keymap and tag
+readers. Among built-in folders the first one now wins; user modules
+in `~/.config/pix-media-player/modules/` still override everything.
+A checkout now tests its own modules.
+
+### Tests
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| M1 | Tag readers, all five formats | **PASS** | ffmpeg-made fixtures with known tags: mp3/flac/ogg/opus/m4a each returned the exact title+artist. |
+| M2 | Malformed input never raises | **PASS** | empty `.flac`, garbage `.ogg`, zeroed `.m4a`, header-only `.flac` → all `{}`; no exception. |
+| M3 | Real library files | **PASS** | Six real files from `~/Music` (mp3 + opus) read correctly; copies only, originals untouched. |
+| A1–A8 | A-B repeat through the real curses UI | **PASS** | pty harness, 30×100, application-mode arrows, stub backend logging every call: A at 1.26s, first back-seek at `]` (`-1.50s`), two more loop seeks at ~1.5s intervals, **no seeks after `\`**, `A-B`/`looping`/`cleared` text on the wire, clean exit 0. 8/8. |
+| A9 | Real mpv, real Opus files, silent output | **PASS** | `--ao=null` wrapper; tags shown on screen (`2 b perfect` / `Yung Cloudy`), three loop seeks, markers shown, clean exit, last-session position saved. |
+| A10 | Clear with nothing marked | **PASS** | `A-B: nothing to clear.` — the honest no-op path. |
+| S1 | Static checks | **PASS** | `py_compile` clean on engine + all modules; `-version` prints exactly `Pix Media Player 1.3.0`; no traceback or mpv-missing text in any run. |
+| R1 | 1.2.0 stub suite re-run | **PASS** | Full `run_ab_test2.py` harness still 8/8 against the new engine. |
+
+**Honest limits:** only the ID3/Vorbis/MP4 readers were exercised
+against real files of each extension; exotic ID3v2 versions and
+multi-picture MP4 atoms are out of scope. A-B accuracy is bounded by
+the engine's tick rate (roughly a quarter second), which is right for
+practice and not for sample-accurate splicing. The pty harness runs on
+Muse's-style headless check as before; the feel of the loop is a
+by-ear judgment for pixel mob's laptop.
+
+**Version:** 1.3.0 — engine docstring, `VERSION`, help text, README,
+`pix-media-player` PKGBUILD (`pkgver=1.3.0`, `pkgrel=1`, sha256sums
+recomputed and machine-verified). **Not published.**

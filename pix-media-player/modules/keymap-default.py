@@ -23,6 +23,9 @@ KEYMAP = {
     "speed_down": ["z"],
     "speed_up": ["x"],
     "search": ["/"],
+    "ab_a": ["["],
+    "ab_b": ["]"],
+    "ab_clear": ["\\"],
     "quit": ["q"],
 }
 
@@ -38,5 +41,6 @@ HINTS = [
     ("l", "loop"),
     ("z/x", "speed"),
     ("/", "search"),
+    ("[/]", "A-B"),
     ("q", "quit"),
 ]

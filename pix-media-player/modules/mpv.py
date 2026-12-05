@@ -8,6 +8,8 @@
 # metadata(path). Two small, documented extensions: play() takes an
 # optional start= seconds offset (used by Resume), and poll() returns
 # "ended" once when the current track finishes (used for auto-advance).
+# metadata() reads tags in pure Python, locally: ID3v2 (mp3), Vorbis
+# comments (flac, Ogg Vorbis, Opus) and MP4 ilst atoms (m4a/mp4).
 
 import json
 import os
@@ -253,8 +255,26 @@ class MpvBackend:
 
     # -- metadata (read from inside the file itself; always local) -----
     def metadata(self, path):
-        if path.lower().endswith(".mp3"):
-            return _read_id3(path)
+        """Title and artist, straight out of the file's own tags.
+
+        Pure Python readers, no libraries, no network: ID3v2 for mp3,
+        VORBIS_COMMENT for flac, Ogg Vorbis/Opus comment headers, and
+        the ilst atoms of mp4/m4a. An unknown or tagless file answers
+        {} — the player then falls back to the file name."""
+        ext = os.path.splitext(path)[1].lower()
+        try:
+            if ext == ".mp3":
+                return _read_id3(path)
+            if ext == ".flac":
+                return _read_flac(path)
+            if ext in (".ogg", ".oga", ".opus"):
+                return _read_ogg(path)
+            if ext in (".m4a", ".m4b", ".mp4"):
+                return _read_mp4(path)
+        except Exception:
+            # A tag we cannot read is not an error: the file plays, the
+            # name is shown instead. Never raise into the UI.
+            return {}
         return {}
 
 
@@ -307,3 +327,182 @@ def _decode_id3_text(payload):
         return raw.decode("utf-8", "replace").strip("\x00").strip()
     except (UnicodeDecodeError, LookupError):
         return ""
+
+
+# ----------------------------------------------------------------------
+# Tag readers for the formats people's libraries are actually in.
+# All three follow the same shape: find the tag container, pull out
+# TITLE and ARTIST, return {} for anything missing or malformed.
+# ----------------------------------------------------------------------
+def _vorbis_fields(data):
+    """Parse a Vorbis-comment payload: vendor length + vendor string,
+    then a count and that many length-prefixed KEY=value fields. This
+    is the same layout inside flac, Ogg Vorbis and Opus."""
+    out = {}
+    pos = 0
+    if len(data) < 4:
+        return out
+    vendor_len = struct.unpack_from("<I", data, pos)[0]
+    pos += 4 + vendor_len
+    if pos + 4 > len(data):
+        return out
+    count = struct.unpack_from("<I", data, pos)[0]
+    pos += 4
+    for _ in range(min(count, 512)):
+        if pos + 4 > len(data):
+            break
+        field_len = struct.unpack_from("<I", data, pos)[0]
+        pos += 4
+        if field_len > len(data) - pos:
+            break
+        field = data[pos : pos + field_len]
+        pos += field_len
+        key, sep, value = field.partition(b"=")
+        if not sep:
+            continue
+        key = key.strip().upper()
+        if key not in (b"TITLE", b"ARTIST"):
+            continue
+        text = value.decode("utf-8", "replace").strip("\x00").strip()
+        if text:
+            out["title" if key == b"TITLE" else "artist"] = text
+    return out
+
+
+def _read_flac(path):
+    """FLAC metadata blocks: walk to the VORBIS_COMMENT (type 4) block.
+    Tags sit at the head of the file, so this never reads the audio."""
+    with open(path, "rb") as fh:
+        if fh.read(4) != b"fLaC":
+            return {}
+        while True:
+            head = fh.read(4)
+            if len(head) < 4:
+                return {}
+            last = bool(head[0] & 0x80)
+            block_type = head[0] & 0x7F
+            length = int.from_bytes(head[1:4], "big")
+            if block_type == 4:
+                return _vorbis_fields(fh.read(length))
+            if block_type == 127:
+                return {}
+            fh.seek(length, 1)
+            if last:
+                return {}
+
+
+def _read_ogg(path):
+    """Walk Ogg pages, reassemble packets, and stop at the comment
+    header: "\x03vorbis" for Vorbis, "OpusTags" for Opus."""
+    with open(path, "rb") as fh:
+        data = fh.read(512 * 1024)  # comment headers live at the head
+    if not data.startswith(b"OggS"):
+        return {}
+    pos = 0
+    packet = b""
+    while pos + 27 <= len(data):
+        if data[pos : pos + 4] != b"OggS":
+            nxt = data.find(b"OggS", pos + 1)
+            if nxt < 0:
+                break
+            pos = nxt
+            continue
+        segments = data[pos + 26]
+        table = data[pos + 27 : pos + 27 + segments]
+        if len(table) < segments:
+            break
+        body_start = pos + 27 + segments
+        body_len = sum(table)
+        body = data[body_start : body_start + body_len]
+        if len(body) < body_len:
+            break  # truncated page: nothing more to read honestly
+        offset = 0
+        for seg in table:
+            packet += body[offset : offset + seg]
+            offset += seg
+            if seg < 255:
+                if packet.startswith(b"\x03vorbis"):
+                    return _vorbis_fields(packet[7:])
+                if packet.startswith(b"OpusTags"):
+                    return _vorbis_fields(packet[8:])
+                packet = b""
+        pos = body_start + body_len
+    return {}
+
+
+_MP4_CONTAINERS = (b"moov", b"udta", b"meta", b"ilst")
+
+
+def _mp4_atoms(fh, start, end):
+    """Yield (type, data_start, data_end) for the atoms in [start, end).
+    Understands 64-bit sizes, size 0 (to end of parent) and skips junk
+    instead of trusting it."""
+    pos = start
+    while pos + 8 <= end:
+        fh.seek(pos)
+        head = fh.read(8)
+        if len(head) < 8:
+            return
+        size = int.from_bytes(head[:4], "big")
+        atom_type = head[4:8]
+        header = 8
+        if size == 1:
+            extra = fh.read(8)
+            if len(extra) < 8:
+                return
+            size = int.from_bytes(extra, "big")
+            header = 16
+        elif size == 0:
+            size = end - pos
+        if size < header:
+            return
+        data_start = pos + header
+        data_end = min(pos + size, end)
+        yield atom_type, data_start, data_end
+        pos = pos + size
+
+
+def _mp4_find_ilst(fh, start, end, depth=0):
+    """Depth-first hunt for the ilst box inside moov/udta/meta."""
+    if depth > 8:
+        return None
+    for atom_type, data_start, data_end in _mp4_atoms(fh, start, end):
+        if atom_type == b"ilst":
+            return (data_start, data_end)
+        if atom_type in _MP4_CONTAINERS:
+            child_start = data_start + 4 if atom_type == b"meta" else data_start
+            found = _mp4_find_ilst(fh, child_start, data_end, depth + 1)
+            if found is not None:
+                return found
+    return None
+
+
+def _read_mp4(path):
+    """MP4/M4A tags: ilst items "\xa9nam" (title) and "\xa9ART" (artist),
+    each holding a data atom whose text follows an 8-byte type/locale
+    header. moov may sit at either end of the file, so this seeks."""
+    with open(path, "rb") as fh:
+        fh.seek(0, 2)
+        size = fh.tell()
+        box = _mp4_find_ilst(fh, 0, size)
+        if box is None:
+            return {}
+        out = {}
+        wanted = {b"\xa9nam": "title", b"\xa9ART": "artist"}
+        for atom_type, data_start, data_end in _mp4_atoms(fh, box[0], box[1]):
+            key = wanted.get(atom_type)
+            if key is None:
+                continue
+            for inner_type, inner_start, inner_end in _mp4_atoms(
+                    fh, data_start, data_end):
+                if inner_type != b"data":
+                    continue
+                fh.seek(inner_start)
+                payload = fh.read(min(inner_end - inner_start, 4096))
+                if len(payload) <= 8:
+                    continue
+                text = payload[8:].decode("utf-8", "replace").strip("\x00").strip()
+                if text:
+                    out[key] = text
+        return out
+

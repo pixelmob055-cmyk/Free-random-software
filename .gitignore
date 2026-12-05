@@ -1,0 +1,11 @@
+# Build artifacts from makepkg — never commit these.
+pkg/
+src/
+*.pkg.tar.zst
+*.pkg.tar.xz
+*.pkg.tar.gz
+*.pkg.tar.bz2
+
+# Python bytecode
+__pycache__/
+*.pyc

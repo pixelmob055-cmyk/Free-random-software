@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pix Media Player 1.2.0 — the slim engine.
+"""Pix Media Player 1.3.0 — the slim engine.
 
 A VLC-versatile music player for the terminal: archinstall-style
 arrow-key menus, local files only, fully modular, and a brain you can
@@ -22,7 +22,7 @@ import re
 import sys
 import time
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 DISPLAY_NAME = "Pix Media Player"
 
 PREFIX = "pix-media-player: "
@@ -386,7 +386,13 @@ def load_modules(engine_file):
             rec.module = module
             rec.kind = getattr(module, "KIND", rec.kind)
             records.append(rec)
-            effective[stem] = rec  # later (user) records win
+            # The user's folder always wins. Among built-in folders the
+            # first one wins too: a git checkout run from its own tree
+            # must beat a stale copy installed in /usr/share, otherwise
+            # you would be testing someone else's modules. Every file is
+            # still listed in the Modules screen, with its real path.
+            if source == "user" or stem not in effective:
+                effective[stem] = rec
     return records, effective
 
 
@@ -598,6 +604,7 @@ class Player:
         self.stopped = False
         self.played = set()
         self.last_pos = 0.0
+        self.ab = {"a": None, "b": None}  # A-B repeat markers, seconds
         self.meta_cache = {}
         self._play_started_at = None  # monotonic time the current track started
         self._play_confirmed = False  # a real position has been seen for it
@@ -854,7 +861,16 @@ class Player:
             else:
                 timetext = "%s / %s" % (fmt_time(self.last_pos), fmt_time(dur))
             state = "stopped" if self.stopped else ("paused" if self.paused else "playing")
-            self._add(y, x, "  %s  [%s]" % (timetext, state), curses.color_pair(P_MUTED), w - 2)
+            x = self._add(y, x, "  %s  [%s]" % (timetext, state),
+                          curses.color_pair(P_MUTED), w - 2)
+            if self.ab["a"] is not None:
+                if self.ab["b"] is not None:
+                    ab_text = "  A-B %s–%s" % (fmt_time(self.ab["a"]),
+                                              fmt_time(self.ab["b"]))
+                else:
+                    ab_text = "  A %s… press ] to close the loop" % fmt_time(self.ab["a"])
+                self._add(y, x, ab_text, curses.color_pair(P_ACCENT2),
+                          w - 2, ellipsis=True)
             y += 1
             if self.memory.get_bool("show_progress"):
                 # The track follows the frame's inner width, whatever
@@ -1108,6 +1124,9 @@ class Player:
             return
         self.queue_index = index
         path = self.queue[index]
+        if path != self.current:
+            # A new track: the A-B markers belonged to the old one.
+            self.ab = {"a": None, "b": None}
         self.current = path
         self.paused = False
         self.stopped = False
@@ -1237,6 +1256,44 @@ class Player:
             self.paused = False
         else:
             self.do_pause()
+
+    # -- A-B repeat -----------------------------------------------------------
+    # Mark a start and an end inside the current track; playback jumps
+    # back to A whenever it reaches B. Local practice loop for a riff
+    # or a solo — no memory-file setting, it lives for the track only.
+    def _ab_set_a(self):
+        pos = self._safe_position()
+        if self.current is None or self.backend is None or pos is None:
+            self.status = "A-B: play a song first."
+            return
+        self.ab["a"] = pos
+        self.ab["b"] = None
+        self.status = "A-B: A at %s — set B with ]." % fmt_time(pos)
+
+    def _ab_set_b(self):
+        pos = self._safe_position()
+        if self.current is None or self.backend is None or pos is None:
+            self.status = "A-B: play a song first."
+            return
+        if self.ab["a"] is None:
+            self.ab["a"] = 0.0
+        if pos <= self.ab["a"] + 0.25:
+            self.ab["b"] = None
+            self.status = "A-B: B must come after A — move forward, then ]."
+            return
+        self.ab["b"] = pos
+        try:
+            self.backend.seek(self.ab["a"] - pos)  # jump back, start looping
+        except Exception:
+            pass
+        self.last_pos = self.ab["a"]
+        self.status = "A-B: looping %s – %s — press \\ to clear." % (
+            fmt_time(self.ab["a"]), fmt_time(pos))
+
+    def _ab_clear(self):
+        had = self.ab["a"] is not None or self.ab["b"] is not None
+        self.ab = {"a": None, "b": None}
+        self.status = "A-B: cleared." if had else "A-B: nothing to clear."
 
     def change_volume(self, n, absolute=False):
         cur = self.memory.get_int("volume")
@@ -1493,6 +1550,12 @@ class Player:
             self._change_speed(0.25)
         elif action == "search":
             self.searching = True
+        elif action == "ab_a":
+            self._ab_set_a()
+        elif action == "ab_b":
+            self._ab_set_b()
+        elif action == "ab_clear":
+            self._ab_clear()
         elif action == "quit":
             raise _QuitSignal()
 
@@ -1628,6 +1691,14 @@ class Player:
             if pos is not None:
                 self.last_pos = pos
                 self._play_confirmed = True
+            # A-B repeat: the moment the track reaches B, jump back to A.
+            # Relative seek, because that is the engine contract.
+            if (pos is not None and self.ab["b"] is not None
+                    and not self.paused and not self.stopped and pos >= self.ab["b"]):
+                try:
+                    self.backend.seek(self.ab["a"] - pos)
+                except Exception:
+                    pass
             # Only a backend's true end signal, seen while armed, may
             # advance the queue. While disarmed the signal is not even
             # consumed, so a genuine end during the grace period is
@@ -1652,7 +1723,7 @@ class _QuitSignal(Exception):
 # ----------------------------------------------------------------------
 # Entry point.
 # ----------------------------------------------------------------------
-HELP_TEXT = """Pix Media Player 1.2.0 — a local-files-only music player for the terminal.
+HELP_TEXT = """Pix Media Player 1.3.0 — a local-files-only music player for the terminal.
 
 Usage:
   pix-media-player              open the player

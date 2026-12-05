@@ -4,7 +4,7 @@ A VLC-versatile music player for the terminal — archinstall-style
 arrow-key menus, an mpv engine, and a brain you can read: one Markdown
 memory file.
 
-**Version:** 1.2.0 · **Command:** `pix-media-player` · **License:** MIT
+**Version:** 1.3.0 · **Command:** `pix-media-player` · **License:** MIT
 
 ## The Privacy Promise
 
@@ -20,7 +20,8 @@ The promise is kept in code, not just in words: the player contains no
 fetching machinery at all, and the module loader *scans every module
 before loading it* and refuses, by name, any module that reaches for
 the network. Metadata (title/artist) is read from inside your files
-themselves, which is local and safe.
+themselves — ID3v2 for mp3, Vorbis comments for flac, Ogg Vorbis and
+Opus, and the ilst atoms of m4a/mp4 — which is local and safe.
 
 ## What you need
 
@@ -68,7 +69,19 @@ found in your remembered directories.
 | l | Loop: off → all → one |
 | z / x | Speed down / up (0.25 steps) |
 | / | Search — type to filter the list, Enter back, Esc clears |
+| [ | A-B repeat: mark point **A** at the current position |
+| ] | A-B repeat: mark point **B** — playback jumps back to A and loops |
+| \ | A-B repeat: clear the markers |
 | q | Quit (saves your place first) |
+
+### A-B repeat
+
+Learning a riff, a solo, or a language drill? Play the part once, press
+**[** where it starts, then **]** where it ends. From then on the player
+hops straight back to A each time it reaches B, so that stretch repeats
+until you press **\** to clear it. The now-playing line shows the
+markers (`A-B 1:12–1:20`), and the loop disappears by itself when you
+start another song. It is local, live, and it never edits the file.
 
 ### Keys — vim keymap
 
@@ -123,6 +136,15 @@ There is no other config, cache, or database. If the file ever gets
 corrupted, the player starts fresh and rewrites a valid one — it never
 crashes over its own brain.
 
+## Tags — title and artist, locally
+
+The now-playing line shows the **title** and **artist** written inside
+the file, falling back to the file name when a track has no tags. The
+readers are pure Python, standard library only, and open the local file
+— mp3 (ID3v2), flac (Vorbis comments), Ogg Vorbis and Opus (comment
+header), and m4a/mp4 (ilst atoms). A malformed or tagless file is not
+an error: it still plays, under its file name.
+
 ## Window size
 
 The interface fits your terminal, live. The frame caps at 100 columns
@@ -169,7 +191,9 @@ five hex colors plus glyphs — copy one, change the values, drop it in
 The engine knows almost nothing; modules know everything else.
 
 - Built-in modules live in `modules/` next to the engine (installed:
-  `/usr/share/pix-media-player/modules/`).
+  `/usr/share/pix-media-player/modules/`). If you run the engine from
+  its own checkout, the checkout's modules win over any older installed
+  copy — what you see is what you're testing.
 - **Your** modules live in `~/.config/pix-media-player/modules/` and
   override built-ins with the same file name.
 - Rename a module to start with `_` to disable it.
