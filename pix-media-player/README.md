@@ -4,7 +4,7 @@ A VLC-versatile music player for the terminal — archinstall-style
 arrow-key menus, an mpv engine, and a brain you can read: one Markdown
 memory file.
 
-**Version:** 1.3.0 · **Command:** `pix-media-player` · **License:** MIT
+**Version:** 1.4.0 · **Command:** `pix-media-player` · **License:** MIT
 
 ## The Privacy Promise
 
@@ -90,6 +90,22 @@ the loop; everything else matches the default keymap. The hint line at
 the bottom is generated from the active keymap, so it always tells the
 truth.
 
+### Mouse
+
+If your terminal forwards mouse events (most xterm-family terminals
+do), **click a row to choose it**. Click a song to play it, a pin to
+open that folder, a button to run it. In Settings a click selects the
+row and steps its value (text rows open the editor); on Modules and
+Pins it selects the row. The
+scroll wheel moves the highlight like ↑/↓. Clicks on the header, the
+status line, the frame border, or outside the frame are ignored.
+
+Mouse reporting is on by default. Turn it off in **Settings → Mouse**
+(or set `mouse: off` in the memory file) if you would rather keep
+plain click-drag text selection in your terminal — keyboard controls
+work either way. While mouse reporting is on, most terminals let you
+select text with **Shift+drag**.
+
 ## The memory file
 
 Everything the player knows lives in **one file**:
@@ -119,6 +135,7 @@ all in plain Markdown you can open and read. It looks like this:
 - keymap: default
 - show_progress: on
 - show_hints: on
+- mouse: on
 - time_display: both
 - header_text: Pix Media Player
 - start_view: menu
@@ -160,9 +177,9 @@ politely asks for a bigger window instead of drawing a broken frame.
 menu. One row per setting; ←/→ (or Enter) changes the value, and every
 change is saved to the memory file *immediately* — no save step to
 forget. Volume, seek step, resume, shuffle/loop/speed starting states,
-recursive scanning, keymap, theme, progress bar, key hints, time
-display, the header text in the frame (make it greet you by name), and
-the start view are all there. The Settings screen also holds:
+recursive scanning, keymap, theme, progress bar, key hints, mouse
+support, time display, the header text in the frame (make it greet you
+by name), and the start view are all there. The Settings screen also holds:
 
 - **🧩 Modules** — every module the loader found, with its honest
   status: ✓ loaded, ⚠ skipped (with the reason), ✕ refused (with the

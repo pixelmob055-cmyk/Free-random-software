@@ -38,7 +38,7 @@ The tools themselves are plain Python 3 — they run on any Linux distro. Only t
 | **env-check** (`env-check/`) | What dev tools live on this machine, and which versions. | `makepkg -si` in its folder |
 | **chess-clock** (`chess-clock/`) | 1.1.0 — A chess clock in your terminal — SPACE slaps the clock, flag falls at zero. Fischer increment plus Bronstein delay. | `makepkg -si` in its folder |
 | **Pixonix-store** (`pixonix-store/`) | An isolated, Nix-style installer for Arch packages: per-version rooms in your home folder, swap versions with one command, pacman never touched. Built by opencode from Wren's spec; all 8 acceptance tests pass (see its TEST-REPORT.md). | `makepkg -si` in its folder, or `sudo ./install.sh` |
-| **Pix Media Player** (`pix-media-player/`) | 1.3.0 — Tags for mp3, flac, ogg, opus and m4a read locally in pure Python, plus an A-B repeat practice loop (`[` `]` `\`), on top of 1.2.0's Screen of Death theme family; local-files-only CLI music player, modular themes/keymaps, mpv underneath. | `makepkg -si` in its folder, or `sudo ./install.sh` |
+| **Pix Media Player** (`pix-media-player/`) | 1.4.0 — Mouse support: click songs, pins and buttons, click settings to change them, wheel to scroll (switch it off in Settings → Mouse); on top of 1.3.0's local tag readers for mp3/flac/ogg/opus/m4a and A-B repeat practice loop; local-files-only CLI music player, modular themes/keymaps, mpv underneath. | `makepkg -si` in its folder, or `sudo ./install.sh` |
 
 ## 🧪 Unstable
 

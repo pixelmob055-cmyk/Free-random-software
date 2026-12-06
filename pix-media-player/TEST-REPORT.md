@@ -424,3 +424,73 @@ by-ear judgment for pixel mob's laptop.
 **Version:** 1.3.0 — engine docstring, `VERSION`, help text, README,
 `pix-media-player` PKGBUILD (`pkgver=1.3.0`, `pkgrel=1`, sha256sums
 recomputed and machine-verified). **Not published.**
+
+## v1.4.0 — mouse support (Dec 6, 2026)
+
+**Ask (pixel mob):** "yk how some clis like opencode have the ability
+for the cursor to click buttons, i want that in the pix media player."
+
+Curses has its own mouse API, so this needed no dependency and no
+network code: `mousemask()` turns reporting on, `KEY_MOUSE`/`getmouse()`
+deliver events, and each draw records where its rows landed. A click is
+turned into the same row selection and activation path the keyboard
+already uses — no duplicated logic.
+
+### What changed
+
+- **Every screen is clickable.** Main: click a song to play it, a pin
+  to open that folder, a row/button to run it. Settings: the click
+  selects the row and steps its value (text rows open the editor;
+  Modules/Pins rows enter that screen). Modules/Pins: the click selects
+  the row; the Pins add-row starts the add flow.
+- **Scroll wheel** moves the highlight like ↑/↓.
+- **A `mouse` setting**, on by default, in Settings and the memory
+  file. Turning it off calls `mousemask(0)` immediately; clicks then do
+  nothing, so terminal click-drag selection works as before.
+- **Geometry-aware and guarded.** Clicks outside the centered frame,
+  on the header/status/frame border, on empty space below the list, in
+  a too-small window, or arriving before the next draw after a screen
+  change are ignored. Every path is wrapped like the rest of the UI;
+  no terminal size or stale row can raise into the loop.
+- Footer hints on Settings/Modules/Pins now mention clicking.
+
+### Tests
+
+Same honest method as 1.3.0: the real curses engine driven through a
+pty, but this time sending **SGR mouse sequences** (`\x1b[<0;x;yM`) —
+what an xterm-family terminal actually sends. The stub engine logged
+every play/volume/speed call; memory was checked on disk; the whole
+pty stream was checked for tracebacks. Harness: `/tmp/opencode/pmp14/`
+(`test_mouse.py`), real-mpv smoke in `/tmp/opencode/pmp14-real/`.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| P1 | Click a song | **PASS** | 120×24, frame centered at column 10; click on the first song row → stub `play tone1.wav`; clean exit 0, no traceback. |
+| P2 | Click outside the frame | **PASS** | Click at column 3 (frame starts at 11) → zero backend calls. |
+| P3 | Click a Settings row twice | **PASS** | Click Settings button → Settings screen; click Volume → memory `volume` 70→75; click again → 80. |
+| P4 | Mouse setting really disables it | **PASS** | Click the Mouse row → memory `mouse: off`; the next Volume click changes nothing (stays 80). |
+| P5 | Wheel + keyboard together | **PASS** | Wheel-down at the list moved the highlight; Enter then ran the landed row (status `Rescanned:`). Keyboard still drives every screen. |
+| P6 | Click a pin | **PASS** | Pin row click walked the pinned folder and played `tone1.wav`. |
+| P7 | Too-small window, then resize | **PASS** | In 30×10 the click was ignored (no map); after resize to 120×24 the same click played the song. |
+| P8 | Real mpv, silent output | **PASS** | `--ao=null` wrapper, real 3s WAV: click played it — `[playing]` and `real-tone.wav` on the wire — with last-session saved, clean exit 0, no traceback. |
+| P9 | Static | **PASS** | `py_compile` clean; `-version` prints exactly `Pix Media Player 1.4.0`. |
+
+**One real finding from the tests:** with `mouseinterval(0)`, ncurses
+reports every press as it arrives, but it needs the matching release
+(`\x1b[<0;x;ym`) before it will report the next press. Real terminals
+send both; the harness now does too. That is why mouse support is
+verified with press+release pairs rather than synthetic press-only
+events.
+
+**Honest limits:** the harness is headless, so "does clicking *feel*
+right" is still pixel mob's laptop call, and terminal mouse behavior
+varies (xterm, kitty, foot, tmux all normalize to the same curses
+events, but tmux needs its own `mouse on`). The shipped feature-button
+path (module-contributed rows) was not exercised because the test tree
+had no feature module; it uses the same `_activate_row` branch as
+buttons. Playback ran through the stub for P1–P7 and real silent mpv
+for P8.
+
+**Version:** 1.4.0 — engine docstring, `VERSION`, help text, README,
+`pix-media-player` PKGBUILD (`pkgver=1.4.0`, `pkgrel=1`, sha256sums
+recomputed and machine-verified). **Not published.**

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pix Media Player 1.3.0 — the slim engine.
+"""Pix Media Player 1.4.0 — the slim engine.
 
 A VLC-versatile music player for the terminal: archinstall-style
 arrow-key menus, local files only, fully modular, and a brain you can
@@ -22,7 +22,7 @@ import re
 import sys
 import time
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 DISPLAY_NAME = "Pix Media Player"
 
 PREFIX = "pix-media-player: "
@@ -97,7 +97,7 @@ def scan_source_for_network(source):
 SETTING_ORDER = [
     "volume", "shuffle", "loop", "speed", "seek_step", "resume",
     "recursive", "theme", "keymap", "show_progress", "show_hints",
-    "time_display", "header_text", "start_view",
+    "mouse", "time_display", "header_text", "start_view",
 ]
 
 SETTING_DEFAULTS = {
@@ -112,6 +112,7 @@ SETTING_DEFAULTS = {
     "keymap": "default",
     "show_progress": "on",
     "show_hints": "on",
+    "mouse": "on",
     "time_display": "both",
     "header_text": "Pix Media Player",
     "start_view": "menu",
@@ -125,6 +126,7 @@ _CHOICES = {
     "recursive": {"on", "off"},
     "show_progress": {"on", "off"},
     "show_hints": {"on", "off"},
+    "mouse": {"on", "off"},
     "time_display": {"elapsed", "remaining", "both"},
     "start_view": {"menu", "resume-ready"},
 }
@@ -619,6 +621,10 @@ class Player:
         self.settings_sel = 0
         self.modules_sel = 0
         self.pins_sel = 0
+        # Mouse: the last draw records where the clickable rows were, and
+        # the frame's geometry, so a click can be turned into a row index.
+        self._fw = 0
+        self._mouse_map = None
         self.prompt = None        # {"label","text","on_done"}
         self.searching = False
         self.filter_text = ""
@@ -805,6 +811,7 @@ class Player:
         h, w = win.getmaxyx()
         win.erase()
         if w < MIN_COLS or h < MIN_ROWS:
+            self._mouse_map = None  # nowhere sensible to click
             self._draw_too_small(h, w)
             win.refresh()
             return
@@ -815,6 +822,7 @@ class Player:
         fw = min(w, MAX_FRAME_W)
         self._fx = (w - fw) // 2
         self._fh = h
+        self._fw = fw
         self._draw_border(h, fw)
         header = " %s " % self.memory.get("header_text")
         self._add(0, 2, header, curses.color_pair(P_MUTED), fw - 1, ellipsis=True)
@@ -915,6 +923,8 @@ class Player:
             self.scroll = self.sel
         if self.sel >= self.scroll + height:
             self.scroll = self.sel - height + 1
+        self._mouse_map = {"mode": "main", "top": top, "start": self.scroll,
+                           "count": len(self.rows), "height": height}
         for i in range(height):
             idx = self.scroll + i
             if idx >= len(self.rows):
@@ -969,6 +979,8 @@ class Player:
              "values": ["on", "off"]},
             {"key": "show_hints", "label": "Show key hints", "kind": "choice",
              "values": ["on", "off"]},
+            {"key": "mouse", "label": "Mouse", "kind": "choice",
+             "values": ["on", "off"]},
             {"key": "time_display", "label": "Time display", "kind": "choice",
              "values": ["elapsed", "remaining", "both"]},
             {"key": "header_text", "label": "Header text", "kind": "text"},
@@ -993,7 +1005,7 @@ class Player:
 
     def _draw_settings(self, h, w):
         self._add(1, 2, "Settings", curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
-        self._add(h - 2, 2, "↑↓ move · ←/→ change · Esc back",
+        self._add(h - 2, 2, "↑↓ move · ←/→ change · click to change · Esc back",
                   curses.color_pair(P_MUTED), w - 2, ellipsis=True)
         rows = self.settings_rows()
         # The value column sits at 34 on a wide frame and slides left
@@ -1007,6 +1019,8 @@ class Player:
         start = max(0, min(self.settings_sel - height + 1, max(0, len(rows) - height)))
         if self.settings_sel < start:
             start = self.settings_sel
+        self._mouse_map = {"mode": "settings", "top": top, "start": start,
+                           "count": len(rows), "height": height}
         for i in range(height):
             idx = start + i
             if idx >= len(rows):
@@ -1034,11 +1048,14 @@ class Player:
 
     def _draw_modules(self, h, w):
         self._add(1, 2, "Modules", curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
-        self._add(h - 2, 2, "↑↓ move · Esc back", curses.color_pair(P_MUTED), w - 2)
+        self._add(h - 2, 2, "↑↓ move · click to select · Esc back",
+                  curses.color_pair(P_MUTED), w - 2, ellipsis=True)
         marks = {"loaded": "✓", "skipped": "⚠", "refused": "✕"}
         top, bottom = 3, h - 4
         height = max(1, bottom - top + 1)
         start = max(0, min(self.modules_sel - height + 1, max(0, len(self.records) - height)))
+        self._mouse_map = {"mode": "modules", "top": top, "start": start,
+                           "count": len(self.records), "height": height}
         for i in range(height):
             idx = start + i
             if idx >= len(self.records):
@@ -1057,12 +1074,14 @@ class Player:
 
     def _draw_pins(self, h, w):
         self._add(1, 2, "Pins", curses.color_pair(P_TEXT) | curses.A_BOLD, w - 2)
-        self._add(h - 2, 2, "↑↓ move · Enter add · d delete · Esc back",
-                  curses.color_pair(P_MUTED), w - 2)
+        self._add(h - 2, 2, "↑↓ move · Enter add · d delete · click to select · Esc back",
+                  curses.color_pair(P_MUTED), w - 2, ellipsis=True)
         entries = list(self.memory.pins) + [None]  # None = the "add" row
         top, bottom = 3, h - 4
         height = max(1, bottom - top + 1)
         start = max(0, min(self.pins_sel - height + 1, max(0, len(entries) - height)))
+        self._mouse_map = {"mode": "pins", "top": top, "start": start,
+                           "count": len(entries), "height": height}
         for i in range(height):
             idx = start + i
             if idx >= len(entries):
@@ -1096,6 +1115,8 @@ class Player:
         elif key in ("recursive",):
             self.scan()
             self._rebuild_rows()
+        elif key == "mouse":
+            self._apply_mouse()
 
     def _change_setting(self, row, direction):
         kind = row["kind"]
@@ -1578,26 +1599,32 @@ class Player:
             self.settings_sel = min(len(rows) - 1, self.settings_sel + 1)
         elif token in ("LEFT", "RIGHT", "ENTER"):
             row = rows[self.settings_sel]
-            direction = -1 if token == "LEFT" else 1
-            if row["kind"] == "screen":
+            if row["kind"] in ("screen", "text"):
                 if token == "ENTER":
-                    self.mode = row["id"]
-                    if row["id"] == "modules":
-                        self.modules_sel = 0
-                    else:
-                        self.pins_sel = 0
-            elif row["kind"] == "text":
-                if token == "ENTER":
-                    key = row["key"]
-
-                    def done(text, key=key):
-                        if text is not None:
-                            self.memory.set(key, text)
-                            self.memory.save()
-
-                    self._open_prompt(row["label"] + ": ", self.memory.get(key), done)
+                    self._activate_setting_row(row)
             else:
-                self._change_setting(row, direction)
+                self._activate_setting_row(row, -1 if token == "LEFT" else 1)
+
+    def _activate_setting_row(self, row, direction=1):
+        """What Enter / ←/→ does to one Settings row, shared with mouse
+        clicks so both routes behave exactly the same."""
+        if row["kind"] == "screen":
+            self.mode = row["id"]
+            if row["id"] == "modules":
+                self.modules_sel = 0
+            else:
+                self.pins_sel = 0
+        elif row["kind"] == "text":
+            key = row["key"]
+
+            def done(text, key=key):
+                if text is not None:
+                    self.memory.set(key, text)
+                    self.memory.save()
+
+            self._open_prompt(row["label"] + ": ", self.memory.get(key), done)
+        else:
+            self._change_setting(row, direction)
 
     def _modules_key(self, token):
         if token == "ESC":
@@ -1627,6 +1654,95 @@ class Player:
                 self._rebuild_rows()
                 self.status = "Removed pin %s." % label
 
+    # -- mouse -------------------------------------------------------------------------
+    def _apply_mouse(self):
+        """Match terminal mouse reporting to the `mouse` setting. A
+        terminal that cannot report the mouse simply sends nothing."""
+        if not hasattr(curses, "mousemask"):
+            return
+        try:
+            if self.memory.get_bool("mouse"):
+                curses.mousemask(getattr(curses, "ALL_MOUSE_EVENTS", 0))
+                # 0 disables click merging, so a press arrives at once
+                # instead of after the click interval has elapsed.
+                if hasattr(curses, "mouseinterval"):
+                    curses.mouseinterval(0)
+            else:
+                curses.mousemask(0)
+        except curses.error:
+            pass
+
+    def _mouse_event(self):
+        """A click means the row under the pointer; the wheel moves the
+        selection like ↑/↓. Rows are located from the last draw, so a
+        click always matches what was on screen."""
+        try:
+            _id, mx, my, _z, state = curses.getmouse()
+        except curses.error:
+            return
+        if not self.memory.get_bool("mouse") or self.prompt is not None:
+            return
+        if state & getattr(curses, "BUTTON4_PRESSED", 0):
+            self._dispatch_token("UP")
+            return
+        if state & getattr(curses, "BUTTON5_PRESSED", 0):
+            self._dispatch_token("DOWN")
+            return
+        left = (getattr(curses, "BUTTON1_PRESSED", 0)
+                | getattr(curses, "BUTTON1_CLICKED", 0))
+        if not (state & left):
+            return
+        if self._mouse_map is None or self._fw <= 0:
+            return
+        if self._mouse_map.get("mode") != self.mode:
+            # A click that beats the next draw (right after a screen
+            # change) is measured against stale rows; ignore it.
+            return
+        if my < 0 or my >= self._fh:
+            return
+        # Inside the frame's side borders only.
+        if not (self._fx + 1 <= mx <= self._fx + self._fw - 2):
+            return
+        slot = my - self._mouse_map["top"]
+        if slot < 0 or slot >= self._mouse_map["height"]:
+            return
+        idx = self._mouse_map["start"] + slot
+        if idx >= self._mouse_map["count"]:
+            return
+        self._mouse_activate(idx)
+
+    def _mouse_activate(self, idx):
+        if self.mode == "main":
+            self.searching = False  # a click chooses directly
+            self.sel = idx
+            if 0 <= idx < len(self.rows):
+                self._activate_row(self.rows[idx])
+        elif self.mode == "settings":
+            rows = self.settings_rows()
+            if 0 <= idx < len(rows):
+                self.settings_sel = idx
+                self._activate_setting_row(rows[idx], 1)
+        elif self.mode == "modules":
+            self.modules_sel = idx
+        elif self.mode == "pins":
+            entries = list(self.memory.pins) + [None]
+            if 0 <= idx < len(entries):
+                self.pins_sel = idx
+                if entries[idx] is None:
+                    self._start_add_pin()
+
+    def _dispatch_token(self, token):
+        if self.prompt is not None:
+            self._prompt_key(token)
+        elif self.mode == "main":
+            self._main_key(token)
+        elif self.mode == "settings":
+            self._settings_key(token)
+        elif self.mode == "modules":
+            self._modules_key(token)
+        elif self.mode == "pins":
+            self._pins_key(token)
+
     # -- the loop ---------------------------------------------------------------------
     def run(self):
         win = self.win
@@ -1637,6 +1753,7 @@ class Player:
         win.keypad(True)
         win.timeout(250)
         init_theme_colors(self.theme)
+        self._apply_mouse()
         try:
             while True:
                 self._tick()
@@ -1653,19 +1770,13 @@ class Player:
                     except curses.error:
                         pass
                     continue
+                if code == curses.KEY_MOUSE:
+                    self._mouse_event()
+                    continue
                 token = self._token(code)
                 if token is None:
                     continue
-                if self.prompt is not None:
-                    self._prompt_key(token)
-                elif self.mode == "main":
-                    self._main_key(token)
-                elif self.mode == "settings":
-                    self._settings_key(token)
-                elif self.mode == "modules":
-                    self._modules_key(token)
-                elif self.mode == "pins":
-                    self._pins_key(token)
+                self._dispatch_token(token)
         except _QuitSignal:
             pass
         except KeyboardInterrupt:
@@ -1723,7 +1834,7 @@ class _QuitSignal(Exception):
 # ----------------------------------------------------------------------
 # Entry point.
 # ----------------------------------------------------------------------
-HELP_TEXT = """Pix Media Player 1.3.0 — a local-files-only music player for the terminal.
+HELP_TEXT = """Pix Media Player 1.4.0 — a local-files-only music player for the terminal.
 
 Usage:
   pix-media-player              open the player
